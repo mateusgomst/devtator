@@ -324,6 +324,7 @@ const LOOK: Duration = Duration::from_millis(50);
 
 impl Events {
     pub fn new() -> io::Result<Self> {
+        RESIZED.store(false, Ordering::Relaxed); // o que mudou na busca já foi visto
         let looked = Cell::new(Instant::now());
         Ok(Self { size: size(), looked, changed: Cell::new(false), pending: Cell::new(true) })
     }
@@ -486,12 +487,16 @@ static HELD: AtomicBool = AtomicBool::new(false);
 /// O próximo evento do crossterm.
 pub fn read_event() -> io::Result<Event> {
     let event = event::read()?;
-    if let Event::Mouse(mouse) = &event {
-        match mouse.kind {
+    match &event {
+        Event::Mouse(mouse) => match mouse.kind {
             MouseEventKind::Down(_) => HELD.store(true, Ordering::Relaxed),
             MouseEventKind::Up(_) | MouseEventKind::Moved => HELD.store(false, Ordering::Relaxed),
             _ => {}
-        }
+        },
+        // com um menu aberto na sessão quem lê o aviso é o crossterm. Mesmo que o tamanho volte a ser
+        // igual, o que estava na tela se perdeu
+        Event::Resize(..) => RESIZED.store(true, Ordering::Relaxed),
+        _ => {}
     }
     Ok(event)
 }
