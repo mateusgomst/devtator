@@ -284,6 +284,22 @@ fn mudar_de_tamanho_sem_parar() {
     });
 }
 
+/// Parado ele dorme sem prazo, e só o aviso do Windows conta que a janela mudou.
+#[test]
+fn mudar_de_tamanho_parado() {
+    let mut dev = Dev::with("janela-parada", &[OPEN]);
+    for cols in [180, 90, 140] {
+        std::thread::sleep(Duration::from_millis(600)); // tempo de sobra para dormir
+        dev.resize((40, cols));
+        // os botões ficam encostados na direita: só voltam para lá se o devtator desenhar de novo
+        dev.until("o header no tamanho novo", |text| {
+            let header = text.lines().next().unwrap();
+            header.ends_with("menu F2") && header.chars().count() + 4 > cols as usize
+        });
+    }
+    dev.close("janela-parada");
+}
+
 /// Cada `exit` fecha o shell, e o próximo F4 abre outro.
 #[test]
 fn exit_recolhe_o_shell() {

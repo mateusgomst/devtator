@@ -332,6 +332,7 @@ fn split_input(bytes: &[u8], replies: bool) -> (Vec<Input>, Vec<u8>) {
 }
 
 /// Só Ctrl+C, uma ou mais vezes? No protocolo novo de teclado, que o Claude liga, ele é `ESC [ 99 ; 5 u`.
+/// No `modifyOtherKeys`, do xterm e do tmux, é `ESC [ 27 ; 5 ; 99 ~`.
 fn is_ctrl_c(mut keys: &[u8]) -> bool {
     /// Caps Lock e Num Lock, que podem vir junto.
     const LOCKS: u16 = 64 | 128;
@@ -340,9 +341,13 @@ fn is_ctrl_c(mut keys: &[u8]) -> bool {
             keys = &keys[1..];
             continue;
         }
-        let Some(end) = keys.iter().position(|k| *k == b'u') else { return false };
+        let Some(end) = keys.iter().position(|k| matches!(k, b'u' | b'~')) else { return false };
         let args = keys[..end].strip_prefix(b"\x1b[").and_then(|args| std::str::from_utf8(args).ok());
-        let Some((codes, held)) = args.and_then(|args| args.split_once(';')) else { return false };
+        let pair = match keys[end] {
+            b'u' => args.and_then(|args| args.split_once(';')),
+            _ => args.and_then(|args| args.strip_prefix("27;")?.split_once(';')).map(|(held, code)| (code, held)),
+        };
+        let Some((codes, held)) = pair else { return false };
         // `1089::99`: num teclado russo, a letra e a tecla de sempre
         let held = held.split([':', ';']).next().and_then(|n| n.parse::<u16>().ok()).unwrap_or(1);
         if !codes.split(':').any(|code| code == "99") || held.saturating_sub(1) & !LOCKS != 4 {
@@ -1673,9 +1678,15 @@ mod tests {
 
     /// No diff ele copia. Se passasse para o Claude, o segundo fecharia a sessão.
     #[test]
-    fn ctrl_c_nos_dois_protocolos() {
+    fn ctrl_c_em_todos_os_protocolos() {
         for yes in ["\x03", "\x03\x03", "\x1b[99;5u", "\x1b[99;5u\x1b[99;5u", "\x1b[99;133u", "\x1b[99;5:1u", "\x1b[1089::99;5u"] {
             assert!(is_ctrl_c(yes.as_bytes()), "{yes:?}");
+        }
+        for yes in ["\x1b[27;5;99~", "\x1b[27;5;99~\x1b[27;5;99~", "\x1b[27;69;99~"] {
+            assert!(is_ctrl_c(yes.as_bytes()), "{yes:?}");
+        }
+        for no in ["\x1b[27;5;118~", "\x1b[27;6;99~", "\x1b[27;5~", "\x1b[5~", "\x1b[15;5~", "\x1b[27;5;99"] {
+            assert!(!is_ctrl_c(no.as_bytes()), "{no:?}");
         }
         for no in ["c", "\x03c", "\x1b[99u", "\x1b[99;6u", "\x1b[99;1u", "\x1b[118;5u", "\x1b[A", "\x1b[I", "\x1b[99;5", "u"] {
             assert!(!is_ctrl_c(no.as_bytes()), "{no:?}");
