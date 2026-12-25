@@ -15,11 +15,13 @@ Qualquer pessoa instala a última versão com uma linha, e publicar uma versão 
 
 ## Publicar uma versão
 
-1. Mudar `version` no `Cargo.toml` e rodar `cargo build`, que atualiza o `Cargo.lock`.
+1. Mudar `version` no `Cargo.toml` e rodar `cargo build`, que atualiza o `Cargo.lock`, e `scripts/telas.sh`, que refaz as imagens com a versão nova.
 2. Commit e push na `main`.
 3. `git tag -a v0.2.0 -m "O que mudou"` e `git push origin v0.2.0`.
 
 O `.github/workflows/release.yml` roda os testes, gera os pacotes com `scripts/build-deb.sh`, e o `.zip` do Windows numa máquina Windows, e cria a versão no GitHub, com a mensagem da tag como texto. Se os testes falharem num dos dois, nada é publicado. Tag diferente do `Cargo.toml` é recusada.
+
+A cada PR, o `.github/workflows/testes.yml` já roda os mesmos testes nos dois sistemas, e instala no Windows com o `install.ps1`.
 
 O `.deb` não entra no git: fica na página de versões, com as antigas junto.
 
@@ -29,7 +31,7 @@ Quem instala não conhece o devtator, então o harness abre pedindo permissão. 
 
 ## Imagens do README
 
-`scripts/telas.sh` gera `docs/img/*.png` a partir da prévia, com o Firefox. São telas de exemplo, sem projeto real.
+`scripts/telas.sh` gera `docs/img/*.png` a partir da prévia, com o Firefox e a versão do `Cargo.toml`. Rode ao mudar a versão. São telas de exemplo, sem projeto real.
 
 ## Critérios de aceite
 

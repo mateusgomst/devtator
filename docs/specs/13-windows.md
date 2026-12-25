@@ -1,6 +1,6 @@
 # Spec 13: Windows
 
-Status: proposta, com a implementação no mesmo PR
+Status: implementada
 
 ## Objetivo
 
@@ -31,7 +31,7 @@ Usar o devtator no Windows como no Linux: a mesma busca, a sessão, o git diff, 
 ## Como funciona
 
 - Tudo o que depende do sistema fica em `src/sys/`: `unix.rs`, com o que já existia, e `windows.rs`, com as mesmas funções. As telas e a sessão não sabem em que sistema estão.
-- `src/sys/conpty.rs` abre um programa num ConPTY. O Windows não tem um `poll` para ele, então cada programa tem uma thread que lê e outra que escreve, e todas acordam o loop pelo mesmo evento. Parado, ninguém acorda.
+- `src/sys/conpty.rs` abre um programa num ConPTY. O Windows não tem um `poll` para ele, então cada programa tem uma thread que lê e outra que escreve, e todas acordam o loop pelo mesmo evento. Parado, ninguém acorda: o tamanho da janela só é conferido depois que algo acorda o loop.
 - Na sessão o console entrega as teclas como os bytes que um terminal do Linux mandaria, e o resto do código é o mesmo. Nas telas quem lê é o crossterm.
 - O Claude pede ao terminal o protocolo novo de teclado, e nele o `Esc` chega como `ESC [ 27 u`, que o crossterm não lê no Windows. Enquanto um menu está aberto, o devtator desfaz esses pedidos, e refaz ao fechar.
 - O ConPTY não conhece o histórico: quando a tela cresce, ele redesenha o que estava nela, a partir do topo. Por isso o histórico não volta para a tela, como no Linux: seria apagado.
@@ -62,6 +62,7 @@ Usar o devtator no Windows como no Linux: a mesma busca, a sessão, o git diff, 
 - [x] Dividir segue a pasta do `cmd`, do PowerShell e do Git Bash.
 - [x] `install.ps1` instala, atualiza com o devtator aberto, preserva o PATH e recusa um arquivo que não confere.
 - [x] No Linux, os testes dão o mesmo resultado de antes.
+- [x] Os testes e o `install.ps1` passam numa máquina Windows do GitHub, a cada PR (`.github/workflows/testes.yml`).
 - [ ] A tag publica o `.zip` do Windows junto com o `.deb`.
 - [ ] Windows 10.
 
