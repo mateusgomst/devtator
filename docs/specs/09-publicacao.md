@@ -29,7 +29,9 @@ O `.deb` não entra no git: fica na página de versões, com as antigas junto.
 
 Quem instala não conhece o devtator, então o harness abre pedindo permissão. A opção `permissão`, em options, troca para abrir sem pedir. Ela só muda o comando salvo em `harness`.
 
-## Imagens do README
+## README e guia
+
+O README é a vitrine: o que é, como instalar, os recursos e as teclas principais. O resto fica em [`docs/guia.md`](../guia.md): problemas na instalação, desinstalar, todas as teclas, opções e como contribuir. Quem contribui entra em "Contribuidores", só com a foto e o nome.
 
 `scripts/telas.sh` gera `docs/img/*.png` a partir da prévia, com o Firefox e a versão do `Cargo.toml`. Rode ao mudar a versão. São telas de exemplo, sem projeto real.
 
