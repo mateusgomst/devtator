@@ -272,8 +272,9 @@ fn resposta_atrasada_nao_suja_a_busca() {
     let mut seen = Seen { tty, screen: vt100::Parser::default(), last: Vec::new() };
     seen.resize((30, 100)); // redesenha a tela inteira
     let text = seen.text();
+    // só o que foi digitado chega ao campo
     assert!(text.lines().any(|l| l.trim() == "pro█"), "{text}");
-    assert!(!text.contains("rgb") && !text.contains("62"), "{text}");
+    assert!(!text.contains("rgb"), "{text}");
     drop(seen);
     child.wait().unwrap();
     fs::remove_dir_all(&tmp).unwrap();

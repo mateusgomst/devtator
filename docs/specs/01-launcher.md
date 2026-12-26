@@ -28,7 +28,7 @@ Abre a lista das subpastas da pasta base.
 
 | Tecla | Ação |
 |---|---|
-| Digitar | Filtra as pastas em até 3 níveis (fuzzy: `cfl` encontra `conflor`). Ver `02-busca.md` |
+| Digitar | Filtra as pastas em até 10 níveis (fuzzy: `cfl` encontra `conflor`). Ver `02-busca.md` |
 | `↑` `↓` | Move a seleção |
 | `→` ou `/` | Entra na pasta selecionada e limpa o filtro (`confl/api` + `Enter` abre `conflor/api`) |
 | `←` ou Backspace com filtro vazio | Volta para a pasta de cima. Pode subir além da pasta base, até `/` |
@@ -37,7 +37,7 @@ Abre a lista das subpastas da pasta base.
 | `F2` | Abre o menu |
 
 - A lista é sempre em ordem alfabética. Não há lista de recentes.
-- Pastas ocultas (começam com `.`) aparecem no fim da lista.
+- Pastas ocultas (começam com `.`) não aparecem. Com a opção `pastas ocultas` ligada, vêm no fim da lista.
 
 ## Critérios de aceite
 

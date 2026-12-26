@@ -26,9 +26,10 @@ enum Item {
     Opt(&'static str, &'static str),
 }
 
-const ITEMS: [Item; 13] = [
+const ITEMS: [Item; 14] = [
     Item::Section("geral"),
     Item::Opt("pasta base", "base_dir"),
+    Item::Opt("pastas ocultas", "show_hidden"),
     Item::Opt("harness", "harness"),
     Item::Opt("permissão", "permission"),
     Item::Opt("comando", "command"),
@@ -156,6 +157,7 @@ impl Options {
         let c = &self.cfg;
         match key {
             "base_dir" => config::display(&config::expand_home(&c.base_dir)),
+            "show_hidden" => if c.show_hidden { "mostra" } else { "não mostra" }.to_string(),
             "harness" => config::preset(&c.harness).map_or("outro", |(i, _)| HARNESSES[i].0).to_string(),
             "permission" => match config::preset(&c.harness) {
                 Some((_, false)) => "pede",
@@ -179,6 +181,7 @@ impl Options {
     fn change(&mut self, key: &str, delta: i64) -> bool {
         let c = &mut self.cfg;
         match key {
+            "show_hidden" => c.show_hidden = !c.show_hidden,
             "harness" => c.harness = config::next_harness(&c.harness, delta),
             "permission" => match config::switch_permission(&c.harness) {
                 Some(cmd) => c.harness = cmd,
@@ -361,7 +364,7 @@ impl Options {
     fn path_note(&self) -> Option<Span<'static>> {
         let ed = self.editing.as_ref().filter(|_| key_at(self.row) == "base_dir")?;
         let t = &self.theme;
-        Some(match config::resolve_dir(&ed.text).map(|d| config::list_subdirs(&d).len()) {
+        Some(match config::resolve_dir(&ed.text).map(|d| config::list_subdirs(&d, self.cfg.show_hidden).len()) {
             Some(1) => t.span(t.ok, "1 pasta"),
             Some(n) => t.span(t.ok, format!("{n} pastas")),
             None => t.span(t.error, "não existe"),

@@ -81,7 +81,7 @@ pub struct App {
 /// A busca com a config atual, ou a primeira vez se a pasta base não existir.
 fn screen_for(config: &Config) -> Screen {
     match config::resolve_dir(&config.base_dir) {
-        Some(base) => Screen::Search(Search::new(base, &config.harness)),
+        Some(base) => Screen::Search(Search::new(base, &config.harness, config.show_hidden)),
         None => Screen::Start(Start::new(config, false)),
     }
 }
@@ -119,7 +119,7 @@ impl App {
     fn close_menu(&mut self) {
         self.menu = None;
         match (&mut self.screen, config::resolve_dir(&self.config.base_dir)) {
-            (Screen::Search(search), Some(base)) => search.reload(base, &self.config.harness),
+            (Screen::Search(search), Some(base)) => search.reload(base, &self.config.harness, self.config.show_hidden),
             (Screen::Search(_), None) => self.screen = screen_for(&self.config),
             (Screen::Start(_), _) => {}
         }

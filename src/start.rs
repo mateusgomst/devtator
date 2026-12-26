@@ -108,7 +108,7 @@ impl Start {
         };
 
         let on = self.field == Field::Path;
-        let note = match config::resolve_dir(&self.path.text).map(|d| config::list_subdirs(&d).len()) {
+        let note = match config::resolve_dir(&self.path.text).map(|d| config::list_subdirs(&d, false).len()) {
             None => "essa pasta não existe".to_string(),
             Some(1) => "1 pasta aqui".to_string(),
             Some(n) => format!("{n} pastas aqui"),

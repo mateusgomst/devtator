@@ -24,7 +24,7 @@ Usar o devtator no Windows como no Linux: a mesma busca, a sessão, o git diff, 
 | `Ctrl+Z` no harness | Pausa e volta ao shell | É uma tecla comum: o Windows não pausa programas |
 
 - A configuração fica no mesmo lugar, `~/.config/devtator`, e os caminhos aparecem com `/`, também no `config.toml`.
-- Pasta com o atributo de oculta vai para o fim da lista, junto das que começam com `.`.
+- Pasta com o atributo de oculta conta como oculta, como as que começam com `.`.
 - Um `claude.cmd` dentro do projeto nunca abre no lugar do instalado: o devtator procura o programa no PATH e passa o caminho inteiro. Vale também para o que o `cmd` abre depois, como o `node` de um `.cmd` do npm ou o que vem depois de um `&&`: o harness abre com `NoDefaultCurrentDirectoryInExePath`, e o `cmd` não procura na pasta do projeto. Para rodar um programa de lá, `.\programa`.
 - Nos campos de pasta valem as aspas do "Copiar como caminho" do Explorer, e o `Tab` completa com qualquer maiúscula.
 

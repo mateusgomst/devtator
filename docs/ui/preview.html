@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>devtator UI v27</title>
+<title>devtator UI v28</title>
 <meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com o header, o uso do plano, o git diff e os terminais divididos ao lado, e o menu com options, help e quit. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
 <style>
 /* a fonte do terminal: a do sistema quando existe, senão baixa a mesma */
@@ -626,7 +626,7 @@ const OPT=[
  {n:'destaque',v:['linha e trecho','só a linha'],get:()=>+!word1,set:i=>{word1=!i},h:()=>'Deixa mais forte o pedaço exato que mudou na linha.'},
  {n:'cores do código',v:['ligadas','desligadas'],get:()=>+!color,set:i=>{color=!i},h:()=>'Pinta o código do diff conforme a linguagem.'}];
 function options(){
-  const w=Math.min(62,cols-2),x=cen(w),o=i=>[OPT[i].n,'‹ '+OPT[i].v[OPT[i].get()]+' ›',i],R=[['geral'],['pasta base','/var/www'],['harness','‹ Claude Code ›'],['permissão','‹ pede ›'],['comando','claude'],[],['aparência'],o(0),o(1),['cantos','‹ retos ›'],[],['diff'],o(2),o(3),o(4)];
+  const w=Math.min(62,cols-2),x=cen(w),o=i=>[OPT[i].n,'‹ '+OPT[i].v[OPT[i].get()]+' ›',i],R=[['geral'],['pasta base','/var/www'],['pastas ocultas','‹ não mostra ›'],['harness','‹ Claude Code ›'],['permissão','‹ pede ›'],['comando','claude'],[],['aparência'],o(0),o(1),['cantos','‹ retos ›'],[],['diff'],o(2),o(3),o(4)];
   const h=R.length+6,y=Math.floor((rows-h-1)/2);box(x,y,w,h,'options');
   R.forEach(([a,b,n],i)=>{if(!a)return;const on=n===osel;if(on)pick1(x+1,y+1+i,w-2);
     put(x+(b?3:2),y+1+i,a,b?FG:MUTED);if(b)put(x+21,y+1+i,b.slice(0,w-23),on?ACC:FG,{w:on});
@@ -639,7 +639,7 @@ function options(){
 }
 function turn(d=1){const o=OPT[osel],n=o.v.length;o.set((o.get()+d+n)%n);draw()}
 function help(){
-  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 3 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado entre os dois'],['shift+f3','escolhe a pasta do diff'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
+  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado entre os dois'],['shift+f3','escolhe a pasta do diff'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
   const y=Math.floor((rows-23)/2);box(x,y,w,22,'help');
   R.forEach(([a,b],i)=>{if(!a)return;put(x+(b?3:2),y+1+i,a,b?ACC:MUTED,{w:!!b});if(b)put(x+14,y+1+i,b.slice(0,w-16),FG)});
   put(x+2,y+22,'esc volta ao menu',MUTED);

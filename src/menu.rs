@@ -202,7 +202,7 @@ impl Menu {
         let esc = format!("vai para o {harness}, como sempre");
         let rows = [
             ("", "na busca"),
-            ("digitar", "busca em até 3 níveis de pastas"),
+            ("digitar", "busca em até 10 níveis de pastas"),
             ("enter", "continua a conversa ou abre a pasta"),
             ("→ ←", "entra e volta"),
             ("esc", "limpa a busca, ou abre este menu"),

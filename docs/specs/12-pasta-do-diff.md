@@ -9,7 +9,7 @@ Ver o diff quando a pasta aberta não é um repositório, mas tem repositórios 
 ## Como fica
 
 - A primeira linha do painel mostra, apagada, a pasta de onde o diff vem.
-- Pasta sem git: o devtator procura repositórios em até 3 níveis e abre o que tem o arquivo alterado mais recente. Se nenhum mudou, o usado por último.
+- Pasta sem git: o devtator procura repositórios em até 10 níveis e abre o que tem o arquivo alterado mais recente. Se nenhum mudou, o usado por último.
 - Clicar no caminho, ou `Shift+F3`, abre um campo, na mesma linha, com a pasta do projeto. Não há lista: o que falta do nome aparece apagado.
 
 | No campo | Efeito |

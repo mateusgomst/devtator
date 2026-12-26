@@ -82,6 +82,7 @@ Numa pasta sem git, o diff abre o repositório de dentro que mudou por último. 
 
 Tudo muda em `F2` → `options` e é salvo na hora em `~/.config/devtator/config.toml`, um arquivo comentado que você também pode editar à mão. No Windows, escreva os caminhos com `/` (`C:/Users/voce`) e salve em UTF-8.
 
+- **Pastas ocultas:** não aparecem na lista nem na busca. Se precisar delas, ligue em `options`.
 - **Permissão:** a IA pede permissão antes de agir. Em `options` você pode abrir sem pedir, por sua conta: assim ela muda arquivos e roda comandos sozinha.
 - **Outra IA:** escreva o comando dela em `comando`. Se o caminho do programa tiver espaços, ponha entre aspas.
 - **Temas:** são 6. A `luz` automática segue o fundo do seu terminal. O tema `terminal` usa as cores dele, inclusive com fundo transparente. Para criar o seu, copie um de [`themes/`](../themes) para `~/.config/devtator/themes/` e mude as 10 cores.
