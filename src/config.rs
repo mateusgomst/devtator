@@ -86,6 +86,9 @@ pub struct Config {
     pub diff_side_by_side: bool,
     pub diff_exact: bool,
     pub diff_colors: bool,
+    pub manager_model: String,
+    pub manager_skip_permissions: bool,
+    pub claude_dirs: Vec<String>,
 }
 
 impl Default for Config {
@@ -101,6 +104,9 @@ impl Default for Config {
             diff_side_by_side: false,
             diff_exact: true,
             diff_colors: true,
+            manager_model: "opus".to_string(),
+            manager_skip_permissions: false,
+            claude_dirs: Vec::new(),
         }
     }
 }
@@ -113,7 +119,7 @@ pub struct OptionInfo {
 /// Cada opção do `Config` com a descrição dela.
 /// A descrição é um texto só: vira o comentário do arquivo e a ajuda da tela de opções.
 /// A primeira linha é a explicação, as outras são detalhes.
-pub static OPTIONS: [OptionInfo; 9] = [
+pub static OPTIONS: [OptionInfo; 12] = [
     OptionInfo {
         key: "base_dir",
         desc: if cfg!(windows) {
@@ -151,6 +157,22 @@ pub static OPTIONS: [OptionInfo; 9] = [
     OptionInfo {
         key: "diff_colors",
         desc: "Pinta o código do diff conforme a linguagem.\nGo, PHP, Rust, YAML, Python, Dart, JSON, TypeScript, JavaScript, CSS, SCSS, HTML e Vue.",
+    },
+    OptionInfo {
+        key: "manager_model",
+        desc: "Modelo do gerente de sessões.\nUm apelido, como opus, ou o nome completo do modelo.",
+    },
+    OptionInfo {
+        key: "manager_skip_permissions",
+        desc: "Se o gerente manda mensagens sem pedir o seu ok antes.\n\
+               Deixe como nas suas sessões: o Claude segura mensagens\n\
+               entre uma que pede permissão e outra que não pede.",
+    },
+    OptionInfo {
+        key: "claude_dirs",
+        desc: "Outras pastas de configuração do Claude, para o gerente.\n\
+               Para quem usa mais de uma conta, com CLAUDE_CONFIG_DIR.\n\
+               Ex.: ~/.claude2. Mais de uma, separe com vírgula.",
     },
 ];
 

@@ -106,6 +106,11 @@ impl Program {
         Ok(Self { master, pid: command.spawn()?.id() as i32 })
     }
 
+    /// O número do processo.
+    pub fn id(&self) -> u32 {
+        self.pid as u32
+    }
+
     /// Um programa que não existe, para os testes.
     #[cfg(test)]
     pub fn none() -> Self {
@@ -186,6 +191,11 @@ impl Write for Program {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+/// Um argumento para o `sh`.
+pub fn quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 /// O mesmo comando, com o programa no lugar do `sh`: um processo a menos. Com `FOO=1` na frente não dá.

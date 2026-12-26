@@ -7,6 +7,7 @@
 //!
 //! E mudar o tamanho da janela, a qualquer hora, não pode quebrar nenhuma tela.
 //!
+//! Com o gerente a janela tem mais de um programa: nenhum deles pode sobrar, nem parar os outros.
 //! E a resposta de um terminal lento, que chega depois do prazo, não vira texto na busca.
 //!
 //! Só no Linux. Os do Windows estão em `tests/windows.rs`.
@@ -15,8 +16,9 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -27,7 +29,10 @@ const ESC: &[u8] = b"\x1b";
 const HALF_KEY: &[u8] = b"\x1b[";
 const F3: &[u8] = b"\x1bOR";
 const F4: &[u8] = b"\x1bOS";
+const F5: &[u8] = b"\x1b[15~";
 const F6: &[u8] = b"\x1b[17~";
+const F7: &[u8] = b"\x1b[18~";
+const SHIFT_F3: &[u8] = b"\x1b[1;2R";
 const SHIFT_F5: &[u8] = b"\x1b[15;2~";
 const DOWN: &[u8] = b"\x1b[B";
 const UP: &[u8] = b"\x1b[A";
@@ -52,14 +57,52 @@ fn settle(tty: &mut File) {
     }
 }
 
+/// Um Claude de mentira: grava o estado e a conversa como o de verdade, diz qual conversa abriu e repete o
+/// que recebe.
+const CLAUDE: &str = r#"#!/bin/sh
+[ -e "$CLAUDE_CONFIG_DIR/teimoso" ] && trap '' TERM
+how=começou
+while [ $# -gt 0 ]; do
+  case $1 in
+    --session-id) id=$2 ;;
+    --resume) id=$2 how=continuou ;;
+    --name) name=$2 ;;
+  esac
+  shift
+done
+id=${id:-00000000-0000-4000-8000-$(printf %012d $$)}
+name=${name:-conversa de ${PWD##*/}}
+began=$(cut -d' ' -f22 /proc/$$/stat)
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions" "$CLAUDE_CONFIG_DIR/projects/x"
+echo '{}' > "$CLAUDE_CONFIG_DIR/projects/x/$id.jsonl"
+now=$(date +%s)000
+echo "{\"sessionId\":\"$id\",\"cwd\":\"$PWD\",\"procStart\":\"$began\",\"name\":\"$name\",\"status\":\"idle\",\"statusUpdatedAt\":$now}" \
+  > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
+echo "$how $id"
+exec cat
+"#;
+
+/// Uma pasta com a configuração, um projeto e o Claude de mentira, que só aparece se for o `harness`.
+fn prepare(name: &str, harness: &str) -> PathBuf {
+    let tmp = std::env::temp_dir().join(format!("devtator-fecha-{name}-{}", std::process::id()));
+    for dir in ["base/proj", "devtator", "bin", "claude"] {
+        fs::create_dir_all(tmp.join(dir)).unwrap();
+    }
+    let config = format!("base_dir = \"{}\"\nharness = \"{harness}\"\n", tmp.join("base").display());
+    fs::write(tmp.join("devtator/config.toml"), config).unwrap();
+    fs::write(tmp.join("bin/claude"), CLAUDE).unwrap();
+    fs::set_permissions(tmp.join("bin/claude"), fs::Permissions::from_mode(0o755)).unwrap();
+    tmp
+}
+
 /// Abre o devtator num terminal novo e manda as teclas.
 fn open(name: &str, keys: &[&[u8]], sighup: bool) -> (File, Child, PathBuf) {
-    let tmp = std::env::temp_dir().join(format!("devtator-fecha-{name}-{}", std::process::id()));
-    fs::create_dir_all(tmp.join("base/proj")).unwrap();
-    fs::create_dir_all(tmp.join("devtator")).unwrap();
-    let config = format!("base_dir = \"{}\"\nharness = \"cat\"\n", tmp.join("base").display());
-    fs::write(tmp.join("devtator/config.toml"), config).unwrap();
+    let tmp = prepare(name, "cat");
+    let (tty, child) = start(&tmp, keys, sighup);
+    (tty, child, tmp)
+}
 
+fn start(tmp: &Path, keys: &[&[u8]], sighup: bool) -> (File, Child) {
     let opening = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
     let (mut master, mut slave) = (0, 0);
     let size = libc::winsize { ws_row: 40, ws_col: 140, ws_xpixel: 0, ws_ypixel: 0 };
@@ -70,7 +113,9 @@ fn open(name: &str, keys: &[&[u8]], sighup: bool) -> (File, Child, PathBuf) {
         (File::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
     };
     let mut command = Command::new(env!("CARGO_BIN_EXE_devtator"));
-    command.env("XDG_CONFIG_HOME", &tmp).env("SHELL", "/bin/sh").env("TERM", "xterm-256color").current_dir(&tmp);
+    command.env("XDG_CONFIG_HOME", tmp).env("SHELL", "/bin/sh").env("TERM", "xterm-256color").current_dir(tmp);
+    let path = std::env::var("PATH").unwrap();
+    command.env("PATH", format!("{}:{path}", tmp.join("bin").display())).env("CLAUDE_CONFIG_DIR", tmp.join("claude"));
     // sem tela gráfica, copiar vai para o terminal de teste, e não para a sua área de transferência
     command.env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY");
     command.stdin(slave.try_clone().unwrap()).stdout(slave.try_clone().unwrap()).stderr(slave);
@@ -96,8 +141,8 @@ fn open(name: &str, keys: &[&[u8]], sighup: bool) -> (File, Child, PathBuf) {
         }
     }
     std::thread::sleep(Duration::from_millis(50));
-    assert!(child.try_wait().unwrap().is_none(), "{name}: saiu antes da hora");
-    (tty, child, tmp)
+    assert!(child.try_wait().unwrap().is_none(), "{}: saiu antes da hora", tmp.display());
+    (tty, child)
 }
 
 /// Fecha o terminal e confere que o devtator encerrou.
@@ -233,6 +278,49 @@ struct Seen {
 }
 
 impl Seen {
+    fn new(tty: File) -> Self {
+        let mut seen = Self { tty, screen: vt100::Parser::default(), last: Vec::new() };
+        // muda duas vezes, para o devtator desenhar a tela inteira
+        seen.resize((41, 140));
+        seen.text();
+        seen.resize((40, 140));
+        seen
+    }
+
+    /// Manda uma tecla e espera a tela mostrar isto.
+    fn press(&mut self, key: &[u8], want: &str) -> String {
+        self.press_until(key, want, |text| text.contains(want))
+    }
+
+    fn press_until(&mut self, key: &[u8], want: &str, done: impl Fn(&str) -> bool) -> String {
+        self.tty.write_all(key).unwrap();
+        let start = Instant::now();
+        loop {
+            let text = self.text();
+            if done(&text) {
+                return text;
+            }
+            assert!(start.elapsed() < Duration::from_secs(8), "não apareceu `{want}`:\n{text}");
+        }
+    }
+
+    /// O clique no começo de `what`, para mandar ao terminal.
+    fn click_on(&mut self, what: &str) -> Vec<u8> {
+        let text = self.text();
+        let (y, line) = text.lines().enumerate().find(|(_, line)| line.contains(what)).unwrap();
+        let x = line[..line.find(what).unwrap()].chars().count();
+        let at = format!("{};{}", x + 1, y + 1);
+        format!("\x1b[<0;{at}M\x1b[<0;{at}m").into_bytes()
+    }
+
+    /// Abre o menu e escolhe sair, sem confirmar. Espera a escolha aparecer: se duas teclas chegam juntas e a
+    /// máquina está ocupada, o crossterm só entrega a segunda quando vier outra.
+    fn choose_quit(&mut self) {
+        let row = |text: &str| text.lines().position(|line| line.contains('›'));
+        let first = row(&self.press(F2, "enter abrir"));
+        self.press_until(UP, "a escolha em sair", |text| row(text) > first);
+    }
+
     /// Lê o que já chegou, sem esperar.
     fn drain(&mut self) {
         let mut buf = [0; 1 << 16];
@@ -298,10 +386,7 @@ fn mudar_de_tamanho_sem_parar() {
     ];
     let run = |name: &str, keys: &[&[u8]], noise: &[u8]| {
         let (tty, mut child, tmp) = open(name, keys, true);
-        let mut seen = Seen { tty, screen: vt100::Parser::default(), last: Vec::new() };
-        seen.resize((41, 140));
-        seen.text();
-        seen.resize((40, 140));
+        let mut seen = Seen::new(tty);
         // com o computador ocupado, a primeira leitura pode pegar um quadro pela metade
         let (mut before, mut again) = (seen.text(), seen.text());
         while before != again {
@@ -343,6 +428,17 @@ fn press(tty: &mut File, key: &[u8]) {
     while readable(tty, ms) && tty.read(&mut buf).is_ok() {
         ms = 40;
     }
+}
+
+/// Manda isto e devolve tudo o que o devtator escreveu, com os códigos do terminal.
+fn answer(tty: &mut File, keys: &[u8]) -> String {
+    tty.write_all(keys).unwrap();
+    let (mut out, mut buf) = (Vec::new(), [0; 1 << 16]);
+    while readable(tty, 300) {
+        let n = tty.read(&mut buf).unwrap();
+        out.extend_from_slice(&buf[..n]);
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Esconder e mostrar traz os mesmos, e nenhum sobra depois de fechar.
@@ -404,15 +500,7 @@ fn divide_na_mesma_pasta_e_copia() {
     let (mut tty, mut child, tmp) = open("copia", &keys, true);
     assert!(fs::read_to_string(tmp.join("base/proj/aqui")).unwrap().trim().ends_with("base/proj/sub"));
     // o lado começa na coluna 72, e o segundo terminal na metade dele
-    let mut send = |key: &[u8]| {
-        tty.write_all(key).unwrap();
-        let (mut out, mut buf) = (Vec::new(), [0; 1 << 16]);
-        while readable(&tty, 300) {
-            let n = tty.read(&mut buf).unwrap();
-            out.extend_from_slice(&buf[..n]);
-        }
-        String::from_utf8_lossy(&out).into_owned()
-    };
+    let mut send = |key: &[u8]| answer(&mut tty, key);
     let x = 72 + 34 + 1 + 1;
     send(format!("\x1b[<0;{x};2M").as_bytes());
     send(format!("\x1b[<32;{};2M", x + 7).as_bytes());
@@ -420,5 +508,316 @@ fn divide_na_mesma_pasta_e_copia() {
     assert!(out.contains("\x1b]52;c;c3VkbyBhcHQ=\x07"), "não copiou `sudo apt`: {out:?}");
     drop(tty);
     child.wait().unwrap();
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+// ---- o gerente ----
+
+fn wait_exit(child: &mut Child) -> Option<i32> {
+    let start = Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(8), "não saiu");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    child.wait().unwrap().code()
+}
+
+/// F7 vai e volta, e cada um continua com o seu programa e o que foi digitado nele.
+#[test]
+fn projeto_e_gerente_na_mesma_janela() {
+    let tmp = prepare("gerente", "claude");
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    let project = seen.press(b"no projeto\r", "no projeto");
+    assert!(project.starts_with(" proj ") && !project.contains("F7"), "{project}");
+
+    let manager = seen.press(F7, "1 parada");
+    let head = manager.lines().next().unwrap();
+    assert!(head.starts_with(" gerente ") && head.contains("projeto F7") && head.contains("sessões F3"), "{manager}");
+    assert!(manager.contains("■ conversa de proj") && !manager.contains("no projeto"), "{manager}");
+    seen.press(b"no gerente\r", "no gerente");
+    let project = seen.press(F7, "no projeto");
+    assert!(project.contains("gerente F7") && !project.contains("no gerente"), "{project}");
+    assert_eq!(children(&child), 2);
+
+    // pela lista: escolhe, vê os detalhes e vai até ela
+    seen.press(F7, "f5 escolhe");
+    seen.press(F5, "aberta nesta janela");
+    let log = seen.press(SHIFT_F3, "nenhuma mensagem ainda");
+    assert!(!log.contains("conversa de proj"), "{log}");
+    seen.press(SHIFT_F3, "1 parada");
+    seen.press(DOWN, "enter vai até ela");
+    seen.press(ENTER, "no projeto");
+
+    // parado, com os dois abertos
+    let before = ticks(&child);
+    std::thread::sleep(Duration::from_secs(2));
+    let spent = ticks(&child) - before;
+    assert!(spent < 20, "gastou {spent} de 200 centésimos parado");
+
+    // fechar um deixa o outro, e sair com os dois abertos pergunta antes
+    seen.press(b"\x04", "no gerente");
+    assert_eq!(children(&child), 1);
+    seen.choose_quit();
+    seen.tty.write_all(ENTER).unwrap();
+    assert_eq!(wait_exit(&mut child), Some(0));
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn sair_com_mais_de_uma_sessao_pergunta() {
+    let tmp = prepare("sair", "claude");
+    let (tty, mut child) = start(&tmp, &[OPEN, F7], true);
+    let mut seen = Seen::new(tty);
+    seen.press(b"", "1 parada");
+    seen.choose_quit();
+    seen.press(ENTER, "! enter de novo fecha as 2 sessões");
+    seen.press(ENTER, "");
+    assert_eq!(wait_exit(&mut child), Some(0));
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// A mesma pasta não tem dois gerentes: a conversa vem para onde foi pedida, e lá ela fecha.
+#[test]
+fn gerente_vem_de_outro_terminal() {
+    let tmp = prepare("traz", "claude");
+    let (tty, mut first) = start(&tmp, &[], true);
+    let mut there = Seen::new(tty);
+    let began = there.press(F7, "começou ");
+    let id = began.split("começou ").nth(1).unwrap()[..36].to_string();
+
+    // da busca
+    let (tty, mut second) = start(&tmp, &[], true);
+    let mut here = Seen::new(tty);
+    here.press(b"", "gerente  aberto em outro terminal");
+    here.press(F7, &format!("continuou {id}"));
+    assert_eq!(wait_exit(&mut first), Some(0));
+    there.drain();
+    assert!(there.text().contains("o gerente foi para outro terminal"));
+
+    // de dentro de um projeto, que continua aberto
+    let (tty, mut third) = start(&tmp, &[OPEN], true);
+    let mut project = Seen::new(tty);
+    project.press(F7, "está aberto em outro terminal");
+    project.press(ESC, "terminal F4");
+    assert!(second.try_wait().unwrap().is_none()); // desistiu: ele continua lá
+    project.press(F7, "enter traz a conversa para cá");
+    project.press(ENTER, &format!("continuou {id}"));
+    assert_eq!(wait_exit(&mut second), Some(0));
+    assert_eq!(children(&third), 2);
+
+    // a janela que morre de repente não segura a pasta
+    third.kill().unwrap();
+    third.wait().unwrap();
+    let (tty, mut last) = start(&tmp, &[], true);
+    let mut after = Seen::new(tty);
+    after.press(F7, "começou ");
+    drop(after);
+    wait_exit(&mut last);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+fn signal(child: &Child, signal: i32) {
+    // SAFETY: só manda um sinal a um processo que é nosso.
+    unsafe { libc::kill(child.id() as i32, signal) };
+}
+
+/// O gerente que ninguém mais quer trazer continua onde está.
+#[test]
+fn desistir_de_trazer_o_gerente() {
+    let tmp = prepare("desiste", "claude");
+    let (tty, mut second) = start(&tmp, &[], true);
+    let mut here = Seen::new(tty);
+    here.press(b"", "gerente  acompanha as sessões");
+    let (tty, mut first) = start(&tmp, &[F7], true);
+    let mut there = Seen::new(tty);
+    there.press(b"", "começou ");
+    signal(&first, libc::SIGSTOP); // a janela de lá não responde
+
+    // ele abriu lá depois desta busca, e a linha ainda não dizia: o primeiro F7 só avisa
+    here.press(F7, "o gerente está aberto em outro terminal. F7 de novo traz para cá");
+    // um clique numa pasta não abre outra coisa enquanto ele vem
+    here.press(F7, "trazendo para cá...");
+    let click = here.click_on("proj");
+    here.press(&click, "trazendo para cá...");
+    here.press(ESC, "gerente  aberto em outro terminal");
+    // com texto a linha dele some, e o primeiro F7 só avisa
+    here.press(b"proj", "proj█");
+    here.press(F7, "F7 de novo traz para cá");
+    let text = here.press(F7, "trazendo o gerente para cá...");
+    assert!(text.contains("esc desiste") && !text.contains("entra") && !text.contains("limpa"), "{text}");
+    let text = here.press(ESC, "esc limpa");
+    assert!(text.contains("proj█") && !text.contains("outro terminal"), "{text}");
+    // num projeto, só o Esc desiste
+    here.press(ENTER, "terminal F4");
+    here.press(F7, "enter traz a conversa para cá");
+    here.press(ENTER, "Trazendo o gerente para cá...");
+    here.press(ENTER, "Trazendo o gerente para cá...");
+    here.press(b"\x1b[<0;9;9M\x1b[<0;9;9m", "Trazendo o gerente para cá...");
+    here.press_until(ESC, "sem o aviso", |text| !text.contains("Trazendo"));
+
+    signal(&first, libc::SIGCONT);
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(first.try_wait().unwrap().is_none(), "ele fechou lá");
+    assert_eq!(children(&second), 1);
+    drop((there, here));
+    wait_exit(&mut first);
+    wait_exit(&mut second);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// A janela de lá já está fechando ele. Quem desiste agora deixaria o gerente fechado nas duas.
+#[test]
+fn desistir_tarde_traz_do_mesmo_jeito() {
+    let tmp = prepare("tarde", "claude");
+    fs::write(tmp.join("claude/teimoso"), "").unwrap(); // o Claude demora a fechar
+    let (tty, mut first) = start(&tmp, &[F7], true);
+    let mut there = Seen::new(tty);
+    let id = there.press(b"", "começou ").split("começou ").nth(1).unwrap()[..36].to_string();
+    let late = Duration::from_millis(1500);
+
+    let (tty, mut second) = start(&tmp, &[], true);
+    let mut here = Seen::new(tty);
+    here.press(F7, "trazendo para cá...");
+    std::thread::sleep(late);
+    here.press(ESC, "trazendo para cá...");
+    here.press(b"", &format!("continuou {id}"));
+
+    let (tty, mut third) = start(&tmp, &[OPEN], true);
+    let mut project = Seen::new(tty);
+    project.press(F7, "enter traz a conversa para cá");
+    project.press(ENTER, "Trazendo o gerente para cá...");
+    std::thread::sleep(late);
+    project.press(ESC, "Trazendo o gerente para cá...");
+    project.press(b"", &format!("continuou {id}"));
+    drop((there, here, project));
+    for child in [&mut first, &mut second, &mut third] {
+        wait_exit(child);
+    }
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// A pasta com os arquivos do único gerente aberto.
+fn desk(tmp: &Path) -> PathBuf {
+    let dir = tmp.join("devtator/gerente/abertos");
+    fs::read_dir(dir).unwrap().next().unwrap().unwrap().path()
+}
+
+/// Pede para abrir uma sessão em `dir`, como a ferramenta do gerente.
+fn ask_to_open(tmp: &Path, dir: &str) {
+    let ask = format!(r#"{{"number":1,"dir":"{}","text":"arruma o frete"}}"#, tmp.join(dir).display());
+    fs::write(desk(tmp).join("abrir.json"), ask).unwrap();
+}
+
+/// O comando da pessoa já escolhe a conversa, então a sessão pedida não pode usar ele inteiro. A conta, sim.
+#[test]
+fn sessao_pedida_abre_na_mesma_conta() {
+    let tmp = prepare("conta", "claude");
+    let other = tmp.join("conta2");
+    let config = fs::read_to_string(tmp.join("devtator/config.toml")).unwrap();
+    let harness = format!("CLAUDE_CONFIG_DIR={} claude --continue", other.display());
+    fs::write(tmp.join("devtator/config.toml"), config.replace("\"claude\"", &format!("\"{harness}\""))).unwrap();
+    let (tty, mut child) = start(&tmp, &[F7], true);
+    let mut seen = Seen::new(tty);
+    seen.press(b"", "começou ");
+    ask_to_open(&tmp, "base/proj");
+    seen.press(b"", "conversa de proj");
+    assert_eq!(fs::read_dir(other.join("sessions")).unwrap().count(), 2);
+    assert!(!tmp.join("claude/sessions").exists());
+    drop(seen);
+    wait_exit(&mut child);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// O gerente está vindo de outro terminal, e uma sessão desta janela quebra: os dois avisos aparecem.
+#[test]
+fn quebra_enquanto_o_gerente_vem() {
+    let tmp = prepare("quebra", "claude");
+    let (tty, mut child) = start(&tmp, &[OPEN, F7], true);
+    let mut seen = Seen::new(tty);
+    let id = seen.press(b"", "começou ").split("começou ").nth(1).unwrap()[..36].to_string();
+    ask_to_open(&tmp, "base/proj");
+    seen.press(b"", "2 paradas");
+    assert_eq!(children(&child), 3);
+    let (tty, mut other) = start(&tmp, &[F7], true);
+    let mut there = Seen::new(tty);
+    there.press(b"", &format!("continuou {id}"));
+    seen.press(b"", "terminal F4");
+    assert_eq!(children(&child), 2);
+
+    signal(&other, libc::SIGSTOP);
+    seen.press(F7, "enter traz a conversa para cá");
+    seen.press(ENTER, "Trazendo o gerente para cá...");
+    let pid = child.id();
+    let all = fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap();
+    let harness = all.split_whitespace().next().unwrap().parse().unwrap();
+    // SAFETY: só manda um sinal a um processo que é nosso.
+    unsafe { libc::kill(harness, libc::SIGKILL) };
+    let text = seen.press(b"", "fechou com erro");
+    assert!(text.contains("Trazendo o gerente para cá...") && text.contains("esc desiste"), "{text}");
+    signal(&other, libc::SIGCONT);
+    let text = seen.press(b"", &format!("continuou {id}"));
+    assert!(!text.contains("Trazendo"), "{text}");
+    drop((seen, there));
+    wait_exit(&mut child);
+    wait_exit(&mut other);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// O pedido que chega com a janela fechando não pode deixar ela aberta.
+#[test]
+fn nada_abre_durante_a_saida() {
+    let tmp = prepare("saindo", "claude");
+    fs::write(tmp.join("claude/teimoso"), "").unwrap(); // demora a fechar
+    let (tty, mut child) = start(&tmp, &[F7], true);
+    let mut seen = Seen::new(tty);
+    seen.press(b"", "começou ");
+    seen.choose_quit();
+    seen.tty.write_all(ENTER).unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    ask_to_open(&tmp, "base/proj");
+    assert_eq!(wait_exit(&mut child), Some(0));
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// O segundo clique já leva ao projeto. Ele não vale de novo para o diff que aparece debaixo do mouse.
+#[test]
+fn duplo_clique_na_lista() {
+    let tmp = prepare("clique", "claude");
+    let proj = tmp.join("base/proj");
+    assert!(Command::new("git").args(["init", "-q"]).current_dir(&proj).status().unwrap().success());
+    fs::write(proj.join("a.txt"), format!("{}\n", "palavra".repeat(16)).repeat(50)).unwrap();
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    seen.press(F3, "palavra");
+    seen.press(F7, "conversa de proj");
+    // outra pasta em cima, para a linha dele ficar na altura do texto do diff
+    fs::create_dir(tmp.join("base/api")).unwrap();
+    ask_to_open(&tmp, "base/api");
+    seen.press(b"", "conversa de api");
+    let click = seen.click_on("conversa de proj");
+    let out = answer(&mut seen.tty, &[&click[..], &click].concat());
+    assert!(out.contains("palavra") && !out.contains("\x1b]52;"), "{out:?}");
+    drop(seen);
+    wait_exit(&mut child);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Fechar o terminal fecha o gerente e o projeto, e nada fica rodando.
+#[test]
+fn fechar_com_o_gerente_aberto() {
+    let tmp = prepare("fecha-gerente", "claude");
+    let (tty, mut child) = start(&tmp, &[OPEN, F7], true);
+    let pid = child.id();
+    let all = fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap();
+    let all: Vec<_> = all.split_whitespace().collect();
+    assert_eq!(all.len(), 2);
+    drop(tty);
+    wait_exit(&mut child);
+    let start = Instant::now();
+    while all.iter().any(|pid| alive(pid)) {
+        assert!(start.elapsed() < Duration::from_secs(5), "uma sessão continuou rodando");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     fs::remove_dir_all(&tmp).unwrap();
 }

@@ -26,7 +26,7 @@ enum Item {
     Opt(&'static str, &'static str),
 }
 
-const ITEMS: [Item; 14] = [
+const ITEMS: [Item; 18] = [
     Item::Section("geral"),
     Item::Opt("pasta base", "base_dir"),
     Item::Opt("pastas ocultas", "show_hidden"),
@@ -41,11 +41,18 @@ const ITEMS: [Item; 14] = [
     Item::Opt("modo", "diff_side_by_side"),
     Item::Opt("destaque", "diff_exact"),
     Item::Opt("cores do código", "diff_colors"),
+    Item::Section("gerente"),
+    Item::Opt("modelo", "manager_model"),
+    Item::Opt("permissão", "manager_skip_permissions"),
+    Item::Opt("outras contas", "claude_dirs"),
 ];
+
+/// Os apelidos que o Claude aceita para o modelo.
+const MODELS: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
 
 /// Opções editadas como texto (Enter edita) em vez de ←→.
 fn is_text(key: &str) -> bool {
-    matches!(key, "base_dir" | "command")
+    matches!(key, "base_dir" | "command" | "claude_dirs")
 }
 
 /// Opções que mostram uma amostra do diff embaixo.
@@ -173,6 +180,10 @@ impl Options {
             "diff_side_by_side" => if c.diff_side_by_side { "lateral" } else { "em sequência" }.to_string(),
             "diff_exact" => if c.diff_exact { "linha e trecho" } else { "só a linha" }.to_string(),
             "diff_colors" => if c.diff_colors { "ligadas" } else { "desligadas" }.to_string(),
+            "manager_model" => c.manager_model.clone(),
+            "manager_skip_permissions" => if c.manager_skip_permissions { "não pede" } else { "pede" }.to_string(),
+            "claude_dirs" if c.claude_dirs.is_empty() => "nenhuma".to_string(),
+            "claude_dirs" => c.claude_dirs.join(", "),
             _ => String::new(),
         }
     }
@@ -201,6 +212,13 @@ impl Options {
             "diff_side_by_side" => c.diff_side_by_side = !c.diff_side_by_side,
             "diff_exact" => c.diff_exact = !c.diff_exact,
             "diff_colors" => c.diff_colors = !c.diff_colors,
+            "manager_model" => {
+                // um modelo seu: → vai para o primeiro da lista, ← para o último
+                let now = MODELS.iter().position(|model| *model == c.manager_model);
+                let now = now.map_or(if delta > 0 { -1 } else { 0 }, |i| i as i64);
+                c.manager_model = MODELS[(now + delta).rem_euclid(MODELS.len() as i64) as usize].into();
+            }
+            "manager_skip_permissions" => c.manager_skip_permissions = !c.manager_skip_permissions,
             _ => return false,
         }
         true
@@ -215,6 +233,7 @@ impl Options {
     fn start_edit(&mut self) {
         let text = match key_at(self.row) {
             "base_dir" => self.cfg.base_dir.clone(),
+            "claude_dirs" => self.cfg.claude_dirs.join(", "),
             _ => self.cfg.harness.clone(),
         };
         self.editing = Some(TextInput::new(text));
@@ -287,7 +306,7 @@ impl Options {
     }
 
     fn key_edit(&mut self, key: KeyEvent) -> Answer {
-        let base = key_at(self.row) == "base_dir";
+        let (base, dirs) = (key_at(self.row) == "base_dir", key_at(self.row) == "claude_dirs");
         let Some(ed) = self.editing.as_mut() else { return Answer::None };
         let sugg = if base { input::suggestions(ed) } else { Vec::new() };
         let shown = sugg.len().min(HELP_ROWS);
@@ -316,6 +335,16 @@ impl Options {
                     None => self.status = Status::Failed("pasta não existe".into()),
                 },
             },
+            KeyCode::Enter if dirs => {
+                let dirs: Vec<_> = ed.text.split(',').map(str::trim).filter(|dir| !dir.is_empty()).collect();
+                if let Some(wrong) = dirs.iter().find(|dir| config::resolve_dir(dir).is_none()) {
+                    self.status = Status::Failed(format!("{wrong} não existe"));
+                    return Answer::None;
+                }
+                self.cfg.claude_dirs = dirs.into_iter().map(str::to_string).collect();
+                self.editing = None;
+                return self.changed();
+            }
             KeyCode::Enter => {
                 let text = ed.text.trim().to_string();
                 if text.is_empty() {
@@ -340,7 +369,7 @@ impl Options {
         let v = truncate(&self.value(key), room.saturating_sub(4));
         let value = |v: String| if sel { t.strong(t.accent, v) } else { t.span(t.fg, v) };
         match key {
-            "base_dir" | "command" => return vec![value(v)],
+            "base_dir" | "command" | "claude_dirs" => return vec![value(v)],
             // quem decide é outro: aqui não troca
             "permission" if config::preset(&self.cfg.harness).is_none() => return vec![t.span(t.muted, v)],
             "theme_light" if self.cfg.theme == theme::TERMINAL => return vec![t.span(t.muted, v)],
@@ -380,11 +409,11 @@ impl Options {
             (Some(ed), "base_dir") => {
                 input::suggestion_lines(t, &input::suggestions(ed), self.pick, HELP_ROWS, inner_w)
             }
-            (Some(ed), _) => vec![text(match config::is_installed(&ed.text) {
+            (Some(ed), "command") => vec![text(match config::is_installed(&ed.text) {
                 true => vec![t.span(t.ok, "encontrado no PATH")],
                 false => vec![t.span(t.warn, "não encontrado no PATH")],
             })],
-            (None, _) => {
+            _ => {
                 // nas opções do diff, o lugar dos detalhes é da amostra
                 let mut lines = desc(key).lines().take(if is_diff(key) { 1 } else { HELP_ROWS });
                 let mut out = vec![text(vec![Span::raw(lines.next().unwrap_or("").to_string())])];

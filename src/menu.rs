@@ -63,11 +63,28 @@ fn item_rects(area: Rect) -> [Rect; 3] {
 pub struct Menu {
     view: View,
     row: usize,
+    /// Aberto no gerente, que tem outra ajuda.
+    manager: bool,
+    /// O que `quit` avisa antes de sair. Só o Enter seguinte sai.
+    warning: Option<String>,
 }
 
 impl Menu {
     pub fn new() -> Self {
-        Self { view: View::Items, row: 0 }
+        Self { view: View::Items, row: 0, manager: false, warning: None }
+    }
+
+    pub fn with(self, manager: bool) -> Self {
+        Self { manager, ..self }
+    }
+
+    /// Já avisou o que acontece ao sair?
+    pub fn asked(&self) -> bool {
+        self.warning.is_some()
+    }
+
+    pub fn ask(&mut self, warning: String) {
+        self.warning = Some(warning);
     }
 
     /// Já em `quit`, para o Ctrl+C: Enter (ou Ctrl+C de novo) sai.
@@ -95,7 +112,7 @@ impl Menu {
             if matches!(self.view, View::Items) && self.row == 2 {
                 return Answer::Quit;
             }
-            *self = Self::quit();
+            *self = Self::quit().with(self.manager);
             return Answer::None;
         }
         match &mut self.view {
@@ -110,13 +127,19 @@ impl Menu {
             }
             View::Items => match key.code {
                 KeyCode::Esc | KeyCode::F(2) => return Answer::Back,
-                KeyCode::Up => self.row = (self.row + ITEMS.len() - 1) % ITEMS.len(),
-                KeyCode::Down => self.row = (self.row + 1) % ITEMS.len(),
+                KeyCode::Up => self.select((self.row + ITEMS.len() - 1) % ITEMS.len()),
+                KeyCode::Down => self.select((self.row + 1) % ITEMS.len()),
                 KeyCode::Enter => return self.open(cfg),
                 _ => {}
             },
         }
         Answer::None
+    }
+
+    fn select(&mut self, row: usize) {
+        if self.row != row {
+            (self.row, self.warning) = (row, None);
+        }
     }
 
     /// Abre o item selecionado.
@@ -136,7 +159,7 @@ impl Menu {
         match &mut self.view {
             View::Items => {
                 if let Some(row) = item_rects(area).iter().position(|r| r.contains(at)) {
-                    self.row = row;
+                    self.select(row);
                     if click {
                         return self.open(cfg);
                     }
@@ -165,7 +188,10 @@ impl Menu {
         let buf = f.buffer_mut();
         let area = buf.area;
         let (w, h) = letters::logo_size(area.width);
-        let hint = t.keys(&HINT);
+        let hint = match &self.warning {
+            Some(warning) => t.strong(t.warn, format!("! {warning}")).into(),
+            None => t.keys(&HINT),
+        };
         let rects = item_rects(area);
 
         if is_small(area) {
@@ -200,6 +226,24 @@ impl Menu {
     fn draw_help(&self, f: &mut Frame, t: &Theme, harness: &str) {
         let inside = format!("dentro do {harness}");
         let esc = format!("vai para o {harness}, como sempre");
+        let [inside, f3, f4, f5, f7, other] = match self.manager {
+            true => [
+                "dentro do gerente",
+                "mostra a lista de sessões ao lado",
+                "mostra o terminal na pasta dele",
+                "leva o teclado à lista e ao terminal",
+                "volta para o projeto",
+                "mostra as mensagens que ele mandou",
+            ],
+            false => [
+                inside.as_str(),
+                "mostra o git diff ao lado",
+                "mostra o terminal na pasta do projeto",
+                "troca o teclado entre os dois",
+                "vai para o gerente de sessões, e volta",
+                "escolhe a pasta do diff",
+            ],
+        };
         let rows = [
             ("", "na busca"),
             ("digitar", "busca em até 10 níveis de pastas"),
@@ -207,12 +251,13 @@ impl Menu {
             ("→ ←", "entra e volta"),
             ("esc", "limpa a busca, ou abre este menu"),
             ("", ""),
-            ("", inside.as_str()),
+            ("", inside),
             ("f2", "abre este menu"),
-            ("f3", "mostra o git diff ao lado"),
-            ("f4", "mostra o terminal na pasta do projeto"),
-            ("f5", "troca o teclado entre os dois"),
-            ("shift+f3", "escolhe a pasta do diff"),
+            ("f3", f3),
+            ("f4", f4),
+            ("f5", f5),
+            ("f7", f7),
+            ("shift+f3", other),
             ("", ""),
             ("", "no terminal"),
             ("f6", "abre o menu dele, como o botão direito"),
@@ -223,7 +268,7 @@ impl Menu {
             ("esc", esc.as_str()),
         ];
         let area = f.area();
-        let (w, h) = (54.min(area.width), 22.min(area.height));
+        let (w, h) = (54.min(area.width), (rows.len() as u16 + 2).min(area.height));
         let rect = Rect { x: letters::center(area, w), y: (area.height - h) / 2, width: w, height: h };
         t.fill_box(f, rect);
         let block: Block = t.panel(t.line).title_top(t.name("help"));
@@ -250,6 +295,18 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     #[test]
+    fn a_ajuda_cabe_na_caixa() {
+        let t = crate::theme::for_config(&Config::default()).0;
+        for manager in [false, true] {
+            let help = Menu { view: View::Help, ..Menu::new() }.with(manager);
+            let mut term = Terminal::new(TestBackend::new(80, 40)).unwrap();
+            term.draw(|f| help.draw(f, &t, "claude", true)).unwrap();
+            let text: String = term.backend().buffer().content.iter().map(|cell| cell.symbol()).collect();
+            assert!(text.contains("shift+f3") && !text.contains('…'), "{text}");
+        }
+    }
+
+    #[test]
     fn navega_e_desenha() {
         let cfg = Config::default();
         let t = crate::theme::for_config(&cfg).0;
@@ -269,7 +326,7 @@ mod tests {
         assert!(matches!(m.key(ctrl_c, &cfg), Answer::Quit));
 
         for (w, h) in [(1, 1), (20, 5), (50, 20), (80, 24), (120, 40)] {
-            for m in [Menu::new(), Menu::options(&cfg), Menu { view: View::Help, row: 1 }] {
+            for m in [Menu::new(), Menu::options(&cfg), Menu { view: View::Help, ..Menu::new() }] {
                 let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
                 term.draw(|f| m.draw(f, &t, "claude", true)).unwrap();
             }

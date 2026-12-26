@@ -1,7 +1,7 @@
-//! Tela de busca: o nome e a pasta atual, o campo, as últimas conversas e a lista de pastas.
+//! Tela de busca: o nome e a pasta atual, o campo, o gerente, as últimas conversas e a lista de pastas.
 
 use std::path::{MAIN_SEPARATOR_STR, PathBuf};
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
@@ -9,12 +9,13 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
-use crate::Action;
 use crate::config::{self, Config};
-use crate::input;
 use crate::letters::{self, put};
+use crate::manager::{self, Owner};
+use crate::session::BRING_WAIT;
 use crate::talks::{self, Talk};
 use crate::theme::{Theme, truncate};
+use crate::{Action, Target, input, panel};
 
 /// Colunas da branch, à direita.
 const BRANCH: u16 = 16;
@@ -55,6 +56,15 @@ pub struct Search {
     /// Últimas conversas, e a selecionada. None = a seleção está nas pastas.
     talks: Vec<Talk>,
     talk: Option<usize>,
+    /// A seleção está no gerente.
+    manager: bool,
+    /// O Claude existe nesta máquina: sem ele não há gerente.
+    claude: bool,
+    /// Quem já cuida desta pasta, em outro terminal, e quando pedimos a conversa dele.
+    owner: Option<Owner>,
+    called: Option<Instant>,
+    /// O que deu errado com o gerente.
+    error: Option<String>,
     /// O que coube no último desenho.
     areas: Areas,
 }
@@ -63,6 +73,8 @@ pub struct Search {
 struct Areas {
     /// As conversas cabem na tela?
     room: bool,
+    /// A linha do gerente, se ela cabe.
+    manager: Option<u16>,
     x: u16,
     right: u16,
     /// Linha da primeira conversa, e da primeira pasta.
@@ -90,6 +102,15 @@ pub fn fuzzy(query: &str, name: &str) -> Option<(usize, Vec<usize>)> {
     Some((score, positions))
 }
 
+/// As últimas conversas suas. As que você teve com um gerente continuam por ele.
+fn last_talks(harness: &str, base: &std::path::Path) -> Vec<Talk> {
+    talks::last(harness, base, &manager::is_manager(&panel::data()))
+}
+
+fn has_claude(harness: &str) -> bool {
+    config::is_installed(panel::claude(harness))
+}
+
 /// Nome do programa do harness, para o canto da caixa. Ex.: `claude`.
 pub fn harness_name(cmd: &str) -> String {
     config::program_name(config::program(cmd).unwrap_or("harness")).to_string()
@@ -98,9 +119,14 @@ pub fn harness_name(cmd: &str) -> String {
 impl Search {
     pub fn new(base: PathBuf, harness: &str, hidden: bool) -> Self {
         let mut search = Self {
-            talks: talks::last(harness, &base, &|_| false),
+            talks: last_talks(harness, &base),
             talk: None,
-            areas: Areas { room: true, x: 0, right: 0, talks: 0, list: 0, rows: 0 },
+            manager: false,
+            claude: has_claude(harness),
+            owner: None,
+            called: None,
+            error: None,
+            areas: Areas { room: true, manager: Some(0), x: 0, right: 0, talks: 0, list: 0, rows: 0 },
             cwd: base.clone(),
             base,
             hidden,
@@ -117,9 +143,10 @@ impl Search {
 
     /// Recarrega a pasta atual com as opções novas (depois das opções).
     pub fn reload(&mut self, base: PathBuf, harness: &str, hidden: bool) {
-        let row = self.selected.filter(|_| self.talk.is_none());
+        let row = self.selected.filter(|_| self.talk.is_none() && !self.manager);
         let keep = row.map(|row| self.list()[self.filtered[row].0].path.clone());
-        self.talks = talks::last(harness, &base, &|_| false);
+        self.talks = last_talks(harness, &base);
+        self.claude = has_claude(harness);
         if base != self.base {
             self.cwd = base.clone(); // pasta base mudou: recomeça nela
         }
@@ -130,6 +157,7 @@ impl Search {
     /// Lê as subpastas de `cwd` em ordem alfabética e limpa o filtro.
     fn load(&mut self, select: Option<&str>) {
         self.entries = entries(config::list_subdirs(&self.cwd, self.hidden));
+        self.owner = manager::covering(&panel::data(), &self.cwd);
         self.deep = None;
         self.query.clear();
         self.refilter();
@@ -144,6 +172,11 @@ impl Search {
     fn shown(&self) -> usize {
         let on = self.areas.room && self.query.is_empty() && self.cwd == self.base;
         if on { self.talks.len() } else { 0 }
+    }
+
+    /// Quantas linhas o gerente ocupa na seleção: ele sai durante a busca.
+    fn head(&self) -> usize {
+        (self.claude && self.areas.manager.is_some() && self.query.is_empty()) as usize
     }
 
     /// A lista em uso: subpastas diretas sem filtro, todos os níveis com filtro.
@@ -177,6 +210,7 @@ impl Search {
         self.selected = if self.filtered.is_empty() { None } else { Some(0) };
         self.offset = 0;
         self.talk = (self.shown() > 0).then_some(0);
+        self.manager = false;
     }
 
     /// (pontuação, índice, posições no caminho) do que casa com o filtro,
@@ -213,18 +247,22 @@ impl Search {
         self.load(child.as_deref());
     }
 
-    /// Linhas em que a seleção pode ficar: as conversas e, depois, as pastas.
+    /// Linhas em que a seleção pode ficar: o gerente, as conversas e, depois, as pastas.
     fn len(&self) -> usize {
-        self.shown() + self.filtered.len()
+        self.head() + self.shown() + self.filtered.len()
     }
 
     fn row(&self) -> usize {
-        self.talk.unwrap_or(self.shown() + self.selected.unwrap_or(0))
+        match self.manager {
+            true => 0,
+            false => self.head() + self.talk.unwrap_or(self.shown() + self.selected.unwrap_or(0)),
+        }
     }
 
     fn select(&mut self, row: usize) {
-        let shown = self.shown();
-        self.talk = (row < shown).then_some(row);
+        self.manager = row < self.head();
+        let (row, shown) = (row.saturating_sub(self.head()), self.shown());
+        self.talk = (row < shown && !self.manager).then_some(row);
         // com a seleção nas conversas, a lista de pastas fica no começo
         self.selected = (!self.filtered.is_empty()).then(|| row.saturating_sub(shown));
     }
@@ -238,23 +276,71 @@ impl Search {
     /// Enter ou clique: volta para a conversa, ou abre a pasta. Sem o harness instalado não faz nada:
     /// o aviso embaixo já explica.
     fn open(&mut self, cfg: &Config) -> Action {
+        if self.manager {
+            return self.open_manager();
+        }
         if !config::is_installed(&cfg.harness) {
             return Action::None;
         }
         let Some(talk) = self.talk.and_then(|i| self.talks.get(i)) else {
             let dir = self.selected_path().or_else(|| self.entries.is_empty().then(|| self.cwd.clone()));
-            return dir.map_or(Action::None, |dir| Action::Open(dir, cfg.harness.clone()));
+            return dir.map_or(Action::None, |dir| Action::Open(Target::Project(dir, cfg.harness.clone())));
         };
         if talks::is_open(&talk.id) {
             // foi aberta em outra janela depois que esta tela apareceu
-            self.talks = talks::last(&cfg.harness, &self.base, &|_| false);
-            self.select(0);
+            self.talks = last_talks(&cfg.harness, &self.base);
+            self.select(self.head());
             return Action::None;
         }
-        Action::Open(talk.dir.clone(), talks::resume(&cfg.harness, &talk.id))
+        Action::Open(Target::Project(talk.dir.clone(), talks::resume(&cfg.harness, &talk.id)))
+    }
+
+    /// Abre o gerente desta pasta. Se ele está em outro terminal, pede a conversa, e quem abre é o `brought`.
+    fn open_manager(&mut self) -> Action {
+        let told = self.error.take().is_some() || self.head() > 0 && self.owner.is_some();
+        if !self.claude {
+            self.error = Some("claude não encontrado no PATH. O gerente é uma sessão dele".into());
+            return Action::None;
+        }
+        self.owner = manager::covering(&panel::data(), &self.cwd);
+        let Some(owner) = &self.owner else { return Action::Open(Target::Manager(self.cwd.clone(), None)) };
+        if !told {
+            // a linha dele está escondida, ou ele abriu depois dela. E trazer interrompe a resposta em andamento
+            self.error = Some("o gerente está aberto em outro terminal. F7 de novo traz para cá".into());
+            return Action::None;
+        }
+        match manager::call(&panel::data(), &owner.scope) {
+            Ok(()) => self.called = Some(Instant::now()),
+            Err(e) => self.error = Some(format!("não consegui chamar o gerente: {e}")),
+        }
+        Action::None
+    }
+
+    /// O gerente que pedimos, quando o outro terminal já saiu dele.
+    pub fn brought(&mut self) -> Option<Target> {
+        let (since, owner) = (self.called?, self.owner.as_ref()?);
+        let now = manager::covering(&panel::data(), &owner.scope);
+        if now.is_none_or(|now| now.scope != owner.scope) {
+            return Some(Target::Manager(owner.scope.clone(), Some(owner.talk.clone())));
+        }
+        if since.elapsed() > BRING_WAIT {
+            self.give_up();
+            self.called = None;
+            self.error = Some("o outro terminal não respondeu. Feche o gerente por lá".into());
+        }
+        None
+    }
+
+    /// O gerente que estava vindo fica onde está, se a janela de lá ainda não fechou ele.
+    fn give_up(&mut self) {
+        let late = self.owner.as_ref().is_some_and(|owner| !manager::uncall(&panel::data(), &owner.scope));
+        self.called = self.called.filter(|_| late);
     }
 
     pub fn mouse(&mut self, ev: MouseEvent, cfg: &Config) -> Action {
+        if self.called.is_some() {
+            return Action::None; // o gerente está vindo
+        }
         let last = self.len().saturating_sub(1);
         match ev.kind {
             MouseEventKind::ScrollDown if self.len() > 0 => {
@@ -274,28 +360,42 @@ impl Search {
 
     /// A linha da seleção que está em (x, y).
     fn row_at(&self, x: u16, y: u16) -> Option<usize> {
-        let Areas { x: left, right, talks, list, rows, .. } = self.areas;
-        let shown = self.shown();
+        let Areas { x: left, right, talks, list, rows, manager, .. } = self.areas;
+        let (head, shown) = (self.head(), self.shown());
         if !(left..right).contains(&x) {
             return None;
         }
-        if (talks..talks + shown as u16).contains(&y) {
-            return Some((y - talks) as usize);
+        if head > 0 && manager == Some(y) {
+            return Some(0);
         }
-        let row = shown + self.offset + (y.checked_sub(list).filter(|y| *y < rows)?) as usize;
+        if (talks..talks + shown as u16).contains(&y) {
+            return Some(head + (y - talks) as usize);
+        }
+        let row = head + shown + self.offset + (y.checked_sub(list).filter(|y| *y < rows)?) as usize;
         (row < self.len()).then_some(row)
     }
 
     pub fn key(&mut self, key: KeyEvent, cfg: &Config) -> Action {
         let ctrl = input::holds_ctrl(key);
+        if self.called.is_some() {
+            // o gerente está vindo: só dá para desistir
+            if key.code == KeyCode::Esc {
+                self.give_up();
+            }
+            return Action::None;
+        }
+        if key.code != KeyCode::F(7) {
+            self.error = None;
+        }
         match key.code {
+            KeyCode::F(7) => return self.open_manager(),
             KeyCode::Esc if !self.query.is_empty() => {
                 self.query.clear();
                 self.refilter();
             }
             KeyCode::Esc | KeyCode::F(2) => return Action::Menu,
             KeyCode::Enter => return self.open(cfg),
-            KeyCode::Right | KeyCode::Char('/') if self.talk.is_some() => {} // conversa não tem subpasta
+            KeyCode::Right | KeyCode::Char('/') if self.talk.is_some() || self.manager => {} // não têm subpasta
             KeyCode::Right | KeyCode::Char('/') => self.enter(),
             KeyCode::Left => self.up(),
             _ if input::erases_word(key) => {
@@ -329,11 +429,18 @@ impl Search {
         let (top, field, mut list) = if tall { (2, 4, 6) } else { (0, 1, 2) };
         let below = if tall { 4 } else { 2 };
 
-        // as conversas ficam entre o campo e as pastas, com um título em cada parte
+        // o gerente e as conversas ficam entre o campo e as pastas. Se não cabem os dois, ficam as conversas
         let block = self.talks.len() as u16 + 3;
         self.areas.room = tall && area.height >= list + block + MIN_FOLDERS + below;
         self.talk = self.talk.filter(|_| self.areas.room);
         let shown = self.shown();
+        let rest = if shown > 0 { block } else { 0 } + MIN_FOLDERS + below;
+        self.areas.manager = (tall && area.height >= list + 2 + rest).then_some(list);
+        self.manager &= self.head() > 0;
+        if self.head() > 0 {
+            self.draw_manager(buf, t, x, list, w);
+            list += 2;
+        }
         self.areas.talks = list + 1;
         if shown > 0 {
             put(buf, x, list, t.span(t.muted, "continuar"));
@@ -373,7 +480,7 @@ impl Search {
             };
             for (y, (i, (idx, pos))) in (list..).zip(self.filtered.iter().enumerate().skip(self.offset).take(rows)) {
                 let entry = &mut entries[*idx];
-                let is_sel = i == sel && self.talk.is_none();
+                let is_sel = i == sel && self.talk.is_none() && !self.manager;
                 if is_sel {
                     t.choose(buf, chosen(x, y, w));
                 }
@@ -397,27 +504,52 @@ impl Search {
         // dica e aviso
         let open = format!("no {name}");
         let mut keys = match self.talk {
+            _ if self.manager => vec![("enter", if self.owner.is_some() { "traz para cá" } else { "abre o gerente" })],
             Some(_) => vec![("enter", "continua a conversa"), ("↓", "pastas")],
             None => vec![("enter abre", open.as_str())],
         };
-        if !self.entries.is_empty() && self.talk.is_none() {
+        if !self.entries.is_empty() && self.talk.is_none() && !self.manager {
             keys.push(("→", "entra"));
         }
         if !typed && self.cwd != self.base {
             keys.push(("←", "volta"));
         }
         keys.push(("esc", if typed { "limpa" } else { "menu" }));
+        if self.called.is_some() {
+            keys = vec![("esc", "desiste")]; // o gerente está vindo, e as outras não fazem nada
+        }
         let bottom = area.height.saturating_sub(1);
         put(buf, x, if tall { bottom - 1 } else { bottom }, t.keys(&keys));
         let note = match config::is_installed(&cfg.harness) {
             false => Some(format!("{name} não encontrado no PATH. Troque em options, no menu")),
-            true => warning.map(str::to_string),
+            true if self.called.is_some() && self.head() == 0 => Some("trazendo o gerente para cá...".into()),
+            true => self.error.clone().or(warning.map(str::to_string)),
         };
         if let Some(note) = note {
             if !tall {
                 letters::blank(buf, t, Rect { x, y: bottom, width: w, height: 1 });
             }
             put(buf, x, bottom, t.span(t.warn, truncate(&note, w as usize)));
+        }
+    }
+
+    /// O gerente e o que ele faz, com a tecla dele à direita.
+    fn draw_manager(&self, buf: &mut Buffer, t: &Theme, x: u16, y: u16, w: u16) {
+        let about = match &self.owner {
+            _ if self.called.is_some() => "trazendo para cá...".into(),
+            Some(owner) if owner.scope == self.cwd => "aberto em outro terminal".into(),
+            Some(owner) => format!("aberto em outro terminal, em {}", config::display(&owner.scope)),
+            None => "acompanha as sessões do Claude abertas aqui".to_string(),
+        };
+        if self.manager {
+            t.choose(buf, chosen(x, y, w));
+        }
+        put(buf, x, y, Span::styled("gerente", t.name_style(self.manager)));
+        let color = if self.manager { t.fg } else { t.muted };
+        let room = w.saturating_sub(9 + 4) as usize; // `gerente  ` antes e `  f7` depois
+        put(buf, x + 9, y, t.span(color, truncate(&about, room)));
+        if w > 13 {
+            put(buf, x + w - 2, y, t.span(color, "f7"));
         }
     }
 
@@ -453,7 +585,7 @@ fn chosen(x: u16, y: u16, w: u16) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::{Buffer, MouseButton, MouseEvent, MouseEventKind, Search, fuzzy};
-    use crate::Action;
+    use crate::{Action, Target};
     use crate::talks::Talk;
     use crate::config::Config;
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -562,6 +694,7 @@ mod tests {
         let cfg = Config { harness: "sh".into(), ..Config::default() };
         let t = crate::theme::for_config(&cfg).0;
         let mut s = Search::new(tmp.clone(), "sh", false);
+        s.claude = false; // o gerente tem o teste dele
         s.talks = (0..3).map(|i| Talk::fake(i, &format!("Conversa {i}"), tmp.join(format!("p{i}")))).collect();
         s.refilter();
         let draw = |s: &mut Search, w, h| {
@@ -581,14 +714,14 @@ mod tests {
         let view = draw(&mut s, 80, 30);
         assert_eq!((view[6].trim(), view[11].trim(), view[12].trim()), ("continuar", "pastas", "p0"));
         assert!(view[7].contains("▌ Conversa 0") && view[7].ends_with("agora") && view[7].contains(" p0 "));
-        assert!(matches!(press(&mut s, KeyCode::Enter), Action::Open(dir, cmd) if dir == tmp.join("p0") && cmd == resume(0)));
+        assert!(matches!(press(&mut s, KeyCode::Enter), Action::Open(Target::Project(dir, cmd)) if dir == tmp.join("p0") && cmd == resume(0)));
         press(&mut s, KeyCode::Right);
         assert_eq!(s.cwd, tmp); // conversa não tem subpasta
 
         // setas e roda passam das conversas para as pastas e voltam
         (0..3).for_each(|_| drop(press(&mut s, KeyCode::Down)));
         assert_eq!((s.talk, s.selected), (None, Some(0)));
-        assert!(matches!(press(&mut s, KeyCode::Enter), Action::Open(dir, cmd) if dir == tmp.join("p0") && cmd == "sh"));
+        assert!(matches!(press(&mut s, KeyCode::Enter), Action::Open(Target::Project(dir, cmd)) if dir == tmp.join("p0") && cmd == "sh"));
         press(&mut s, KeyCode::Up);
         assert_eq!(s.talk, Some(2));
         (0..9).for_each(|_| drop(mouse(&mut s, MouseEventKind::ScrollDown, 1, 1)));
@@ -597,8 +730,8 @@ mod tests {
         assert_eq!((s.talk, s.selected), (Some(0), Some(0))); // a seta dá
 
         // clique: numa conversa, numa pasta e fora das duas
-        assert!(matches!(mouse(&mut s, click, 20, 8), Action::Open(_, cmd) if cmd == resume(1)));
-        assert!(matches!(mouse(&mut s, click, 20, 14), Action::Open(dir, _) if dir == tmp.join("p2")));
+        assert!(matches!(mouse(&mut s, click, 20, 8), Action::Open(Target::Project(_, cmd)) if cmd == resume(1)));
+        assert!(matches!(mouse(&mut s, click, 20, 14), Action::Open(Target::Project(dir, _)) if dir == tmp.join("p2")));
         for (x, y) in [(20, 6), (20, 10), (20, 11), (20, 25), (0, 8), (79, 8)] {
             assert!(matches!(mouse(&mut s, click, x, y), Action::None), "clique em {x},{y}");
         }
@@ -606,7 +739,7 @@ mod tests {
         // buscando, dentro de uma pasta ou em terminal baixo, só as pastas
         press(&mut s, KeyCode::Char('p'));
         assert_eq!(s.shown(), 0);
-        assert!(matches!(press(&mut s, KeyCode::Enter), Action::Open(_, cmd) if cmd == "sh"));
+        assert!(matches!(press(&mut s, KeyCode::Enter), Action::Open(Target::Project(_, cmd)) if cmd == "sh"));
         press(&mut s, KeyCode::Esc);
         assert_eq!(s.talk, Some(0));
         (0..3).for_each(|_| drop(press(&mut s, KeyCode::Down)));
@@ -617,6 +750,84 @@ mod tests {
         assert!(!draw(&mut s, 80, 18).iter().any(|l| l.contains("Conversa")));
         assert_eq!((s.shown(), s.talk), (0, None));
         for (w, h) in [(1, 1), (20, 20), (40, 20), (66, 25), (200, 60)] {
+            draw(&mut s, w, h);
+        }
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn o_gerente_na_busca() {
+        let tmp = std::env::temp_dir().join(format!("devtator-chefe-{}", std::process::id()));
+        for i in 0..9 {
+            std::fs::create_dir_all(tmp.join(format!("p{i}/sub"))).unwrap();
+        }
+        let tmp = crate::sys::resolve(&tmp).unwrap();
+        let cfg = Config { harness: "sh".into(), ..Config::default() };
+        let t = crate::theme::for_config(&cfg).0;
+        let mut s = Search::new(tmp.clone(), "sh", false);
+        (s.claude, s.owner) = (true, None);
+        s.talks = (0..3).map(|i| Talk::fake(i, &format!("Conversa {i}"), tmp.join(format!("p{i}")))).collect();
+        s.refilter();
+        let draw = |s: &mut Search, w, h| {
+            let mut buf = Buffer::empty(ratatui::layout::Rect::new(0, 0, w, h));
+            s.draw(&mut buf, &t, &cfg, None, true);
+            let line = |y| (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect::<String>();
+            (0..h).map(|y| line(y).trim_end().to_string()).collect::<Vec<_>>()
+        };
+        let press = |s: &mut Search, key| s.key(KeyEvent::from(key), &cfg);
+        let opens = |action, dir| matches!(action, Action::Open(Target::Manager(scope, None)) if scope == dir);
+
+        // acima de tudo, mas a escolhida continua sendo a última conversa
+        let view = draw(&mut s, 80, 30);
+        assert!(view[6].contains("  gerente  acompanha as sessões do Claude abertas aqui") && view[6].ends_with(" f7"));
+        assert_eq!((view[8].trim(), view[13].trim(), view[14].trim()), ("continuar", "pastas", "p0"));
+        assert!(view[9].contains("▌ Conversa 0"));
+        press(&mut s, KeyCode::Up);
+        let view = draw(&mut s, 80, 30);
+        assert!(view[6].contains("▌ gerente") && !view[9].contains('▌') && !view[14].contains('▌'));
+        assert!(view[28].contains("enter abre o gerente"), "{}", view[28]);
+        assert!(opens(press(&mut s, KeyCode::Enter), tmp.clone()));
+        press(&mut s, KeyCode::Right);
+        assert_eq!(s.cwd, tmp); // não é uma pasta
+        press(&mut s, KeyCode::Down);
+        assert_eq!((s.manager, s.talk), (false, Some(0)));
+
+        // o clique nele e nas linhas que desceram
+        let click = |s: &mut Search, column, row| {
+            let kind = MouseEventKind::Down(MouseButton::Left);
+            s.mouse(MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE }, &cfg)
+        };
+        assert!(opens(click(&mut s, 20, 6), tmp.clone()));
+        assert!(matches!(click(&mut s, 20, 7), Action::None));
+        assert!(matches!(click(&mut s, 20, 16), Action::Open(Target::Project(dir, _)) if dir == tmp.join("p2")));
+
+        // dentro de uma pasta, ele é o dela
+        press(&mut s, KeyCode::Right);
+        let view = draw(&mut s, 80, 30);
+        assert!(view[6].contains("  gerente") && view[8].contains("▌ sub"));
+        assert!(opens(press(&mut s, KeyCode::F(7)), tmp.join("p2")));
+        press(&mut s, KeyCode::Up);
+        assert!(s.manager && opens(press(&mut s, KeyCode::Enter), tmp.join("p2")));
+        press(&mut s, KeyCode::Left);
+
+        // buscando ele sai, e o F7 continua
+        press(&mut s, KeyCode::Char('p'));
+        assert!(!draw(&mut s, 80, 30).iter().any(|line| line.contains("gerente")));
+        assert!(opens(press(&mut s, KeyCode::F(7)), tmp.clone()));
+        press(&mut s, KeyCode::Esc);
+
+        // sem espaço para os dois, ficam as conversas; e sem o Claude, nada
+        let has = |view: &[String], text: &str| view.iter().any(|line| line.contains(text));
+        for (h, manager, talks) in [(24, true, true), (22, true, true), (21, false, true), (18, true, false), (15, false, false)] {
+            let view = draw(&mut s, 80, h);
+            assert_eq!((has(&view, "gerente"), has(&view, "Conversa")), (manager, talks), "{h}");
+        }
+        s.claude = false;
+        assert!(!has(&draw(&mut s, 80, 30), "gerente"));
+        assert!(matches!(press(&mut s, KeyCode::F(7)), Action::None));
+        assert!(has(&draw(&mut s, 80, 30), "claude não encontrado no PATH"));
+        for (w, h) in [(1, 1), (8, 20), (12, 30), (20, 20), (200, 60)] {
+            (s.claude, s.manager) = (true, true);
             draw(&mut s, w, h);
         }
         std::fs::remove_dir_all(&tmp).unwrap();

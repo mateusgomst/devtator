@@ -90,6 +90,11 @@ impl Term {
         if self.closed || self.selecting() { sys::NOTHING } else { self.program.waits(!self.typed.is_empty()) }
     }
 
+    /// O número do processo.
+    pub fn id(&self) -> u32 {
+        self.program.id()
+    }
+
     pub fn state(&self) -> sys::State {
         self.program.state()
     }
@@ -385,6 +390,13 @@ impl Term {
             Ok(()) => text.trim_end().to_string(),
             Err(_) => String::new(),
         }
+    }
+
+    /// A última linha escrita na tela normal: num programa que quebrou, é o erro.
+    pub fn last_line(&mut self) -> String {
+        self.emulator.process(b"\x1b[?47l");
+        let text = self.screen().contents();
+        text.lines().rev().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default().into()
     }
 
     /// Copia a tela para `area`, que ainda está em branco.

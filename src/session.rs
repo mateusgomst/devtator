@@ -3,6 +3,9 @@
 //! O harness roda num pseudo-terminal e desenha num emulador na memória. O devtator monta a tela:
 //! o header em cima, o harness embaixo e, se você pedir, o git diff e um terminal ao lado. Só o que
 //! mudou de um quadro para o outro vai para o terminal de verdade.
+//!
+//! Com o gerente, a janela tem mais de uma sala: a dele e as dos projetos. Uma está à vista, e as outras
+//! continuam trabalhando.
 
 use std::io::{self, BufWriter, Stdout, Write};
 use std::path::{Path, PathBuf};
@@ -11,7 +14,8 @@ use std::time::{Duration, Instant};
 
 use ratatui::{Terminal, TerminalOptions, Viewport};
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{Event, KeyEventKind, MouseButton, MouseEventKind};
+use ratatui::Frame;
+use ratatui::crossterm::event::{Event, KeyCode, KeyEventKind, MouseButton, MouseEventKind};
 use ratatui::crossterm::terminal;
 use ratatui::layout::{Position, Rect};
 use ratatui::prelude::CrosstermBackend;
@@ -21,14 +25,16 @@ use ratatui::text::Span;
 use crate::diff::{Diff, Look, SIDE};
 use crate::diff_path::{self, DiffPath};
 use crate::filter::set_mode;
-use crate::letters::put;
+use crate::letters::{self, put};
+use crate::manager::{self, Ask, Owner, Row, Wish};
 use crate::menu::{Answer, Menu};
+use crate::panel::{self, Key, Panel};
 use crate::panes::{Cut, Id, Place, Shells};
 use crate::shell_menu::{self, Item, ShellMenu};
 use crate::sys::Keyboard;
 use crate::term::Term;
-use crate::theme::{CURSOR_BACK, Theme, cut, mix};
-use crate::{ask, App, BLINK, clipboard, config, projects, sys, usage};
+use crate::theme::{CURSOR_BACK, Theme, cut, mix, wrap};
+use crate::{ask, App, BLINK, Target, clipboard, config, projects, sys, talks, usage};
 
 /// As teclas do devtator nos terminais comuns, no console do Linux e no protocolo novo de teclado.
 const F2: [&[u8]; 4] = [b"\x1bOQ", b"\x1b[12~", b"\x1b[[B", b"\x1b[Q"];
@@ -36,6 +42,7 @@ const F3: [&[u8]; 3] = [b"\x1bOR", b"\x1b[13~", b"\x1b[[C"];
 const F4: [&[u8]; 4] = [b"\x1bOS", b"\x1b[14~", b"\x1b[[D", b"\x1b[S"];
 const F5: [&[u8]; 2] = [b"\x1b[15~", b"\x1b[[E"];
 const F6: [&[u8]; 1] = [b"\x1b[17~"];
+const F7: [&[u8]; 1] = [b"\x1b[18~"];
 const SHIFT_F3: [&[u8]; 2] = [b"\x1b[1;2R", b"\x1b[13;2~"];
 const SHIFT_F5: [&[u8]; 1] = [b"\x1b[15;2~"];
 const CTRL_C: u8 = 0x03;
@@ -68,8 +75,12 @@ const MIN_DIFF_ROWS: u16 = 8;
 const MIN_SHELL_ROWS: u16 = 3;
 /// O lado abre na metade da tela, e a barra na metade do lado.
 const HALF: f32 = 0.5;
+/// A parte da largura que fica com a conversa do gerente.
+const TALK: f32 = 0.6;
 /// Metade do comprimento do puxador da barra.
 const GRIP: u16 = 5;
+/// Largura de um aviso.
+const NOTE: u16 = 56;
 
 /// Intervalo mínimo entre dois quadros.
 const FRAME: Duration = Duration::from_millis(8);
@@ -82,6 +93,10 @@ const RESIZE: Duration = Duration::from_millis(60);
 const DOUBLE: Duration = Duration::from_millis(400);
 /// Quanto esperar o harness ou um terminal fechar sozinho.
 const QUIT_WAIT: Duration = Duration::from_secs(3);
+/// Quanto esperar o outro terminal entregar o gerente, e de quanto em quanto tempo olhar.
+pub const BRING_WAIT: Duration = Duration::from_secs(10);
+const BRING_EVERY: Duration = Duration::from_millis(200);
+const BRINGING: &str = "Trazendo o gerente para cá...";
 /// Depois que algo escreve, quanto esperar para reler a branch.
 const INFO_WAIT: Duration = Duration::from_secs(1);
 /// Até quando uma resposta do terminal ainda é da última pergunta.
@@ -205,28 +220,56 @@ fn bar_at(y: u16, height: u16) -> f32 {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Button {
+    /// Do projeto para o gerente, e de volta.
+    Manager,
     Shell,
-    Diff,
+    /// O diff ou, com o gerente, a lista de sessões.
+    Side,
     Menu,
 }
 
+/// O que muda nos botões do header.
+#[derive(Clone, Copy, Default)]
+struct Buttons {
+    /// O terminal está escondido com algo rodando.
+    running: bool,
+    /// À vista está o gerente, e não um projeto.
+    manager: bool,
+    /// Há para onde ir com o F7.
+    other: bool,
+    /// O gerente, fora da vista, espera a pessoa.
+    asks: bool,
+}
+
 /// Os botões do header, da direita para a esquerda: (qual, nome, tecla, coluna, largura).
-/// `running`: o terminal está escondido com algo rodando.
-fn buttons(cols: u16, running: bool) -> [(Button, &'static str, &'static str, u16, u16); 3] {
+fn buttons(cols: u16, look: Buttons) -> Vec<(Button, &'static str, &'static str, u16, u16)> {
+    let shell = if look.running { "● terminal" } else { "terminal" };
+    let side = if look.manager { "sessões" } else { "diff" };
+    let other = match look {
+        Buttons { manager: true, .. } => "projeto",
+        Buttons { asks: true, .. } => "? gerente",
+        _ => "gerente",
+    };
+    let all = [(Button::Menu, "menu", "F2"), (Button::Side, side, "F3"), (Button::Shell, shell, "F4"), (Button::Manager, other, "F7")];
     let mut end = cols.saturating_sub(1);
-    let shell = if running { "● terminal" } else { "terminal" };
-    [(Button::Menu, "menu", "F2"), (Button::Diff, "diff", "F3"), (Button::Shell, shell, "F4")].map(|(id, name, key)| {
+    let place = |(id, name, key): (Button, &'static str, &'static str)| {
         let key = if cols >= MIN_SPLIT { key } else { "" };
         let w = (name.chars().count() + 2 + if key.is_empty() { 0 } else { key.len() + 1 }) as u16;
         let x = end.saturating_sub(w);
         end = x.saturating_sub(1);
         (id, name, key, x, w)
-    })
+    };
+    all.into_iter().take(3 + look.other as usize).map(place).collect()
+}
+
+/// A coluna em que os botões começam.
+fn buttons_start(cols: u16, look: Buttons) -> u16 {
+    buttons(cols, look).last().map_or(cols, |button| button.3)
 }
 
 /// A etiqueta do projeto: a pasta de cima, o nome e a largura com as margens.
-fn tag(label: &str, cols: u16, running: bool) -> (&str, String, u16) {
-    let end = buttons(cols, running)[2].3;
+fn tag(label: &str, cols: u16, look: Buttons) -> (&str, String, u16) {
+    let end = buttons_start(cols, look);
     let (parent, name) = split_label(label);
     let width = |text: &str| Span::raw(text).width();
     let room = end.saturating_sub(3) as usize; // as duas margens e um espaço antes dos botões
@@ -245,14 +288,17 @@ enum Input {
     /// Resposta do terminal: vai para quem perguntou.
     Reply(Vec<u8>),
     Menu,
-    Diff,
+    /// O diff ou, com o gerente, a lista de sessões.
+    Side,
     Shell,
     /// Trocar o teclado de lugar, ir para o próximo terminal e abrir o menu dele. A tecla vai junto:
     /// sem terminal aberto, ela é do harness.
     Swap(&'static [u8]),
     Next(&'static [u8]),
     ShellMenu(&'static [u8]),
-    DiffPath,
+    /// A pasta do diff ou, com o gerente, o registro das mensagens dele.
+    Other,
+    Manager,
     /// Código do botão, coluna e linha a partir de zero, e se soltou.
     Mouse(u16, u16, u16, bool),
 }
@@ -311,11 +357,12 @@ fn split_input(bytes: &[u8], replies: bool) -> (Vec<Input>, Vec<u8>) {
         let starts = |keys: &[&'static [u8]]| keys.iter().copied().find(|k| rest.starts_with(k));
         let key = None
             .or_else(|| starts(&F2).map(|k| (Input::Menu, k)))
-            .or_else(|| starts(&F3).map(|k| (Input::Diff, k)))
+            .or_else(|| starts(&F3).map(|k| (Input::Side, k)))
             .or_else(|| starts(&F4).map(|k| (Input::Shell, k)))
             .or_else(|| starts(&F5).map(|k| (Input::Swap(k), k)))
             .or_else(|| starts(&F6).map(|k| (Input::ShellMenu(k), k)))
-            .or_else(|| starts(&SHIFT_F3).map(|k| (Input::DiffPath, k)))
+            .or_else(|| starts(&F7).map(|k| (Input::Manager, k)))
+            .or_else(|| starts(&SHIFT_F3).map(|k| (Input::Other, k)))
             .or_else(|| starts(&SHIFT_F5).map(|k| (Input::Next(k), k)));
         if let Some((input, key)) = key {
             out.push(input);
@@ -404,46 +451,71 @@ struct OpenMenu {
 enum Pop {
     Shell(ShellMenu),
     DiffPath(DiffPath),
+    /// Um aviso sobre o gerente. Com um dono, ele está em outro terminal, e o Enter traz ele para cá.
+    Note(String, Option<Owner>),
 }
 
-/// Um projeto aberto: o harness, os terminais e o diff dele.
+/// A conversa do gerente vindo de outro terminal.
+struct Bring {
+    owner: Owner,
+    since: Instant,
+    /// Quando olhar de novo se ele já saiu de lá.
+    next: Instant,
+}
+
+/// Um projeto aberto, ou o gerente: o harness, os terminais e o que fica ao lado.
 struct Room {
+    /// O número dela nesta janela.
+    id: usize,
     /// Nome da pasta no header. Ex.: `cliente/loja`.
     label: String,
     dir: PathBuf,
+    /// O número da conversa, quando foi o devtator que escolheu.
+    talk: Option<String>,
     /// A cor do projeto, das 8 do tema.
     color: usize,
+    /// No gerente, a pasta de que ele cuida.
     branch: Option<String>,
     /// Quando reler a branch. None enquanto ninguém escreve nada.
     info_at: Option<Instant>,
 
     harness: Term,
+    /// Quando pedimos ao harness para fechar.
+    closing: Option<Instant>,
     /// Só existe depois do primeiro F4. Escondido, continua rodando.
     shells: Option<Shells>,
-    /// Os que saíram da tela e ainda não terminaram.
-    ending: Vec<(Term, Instant)>,
     shell_open: bool,
     shell_last: bool,
     /// Há um terminal fora da vista com algo rodando. Vale o que foi desenhado por último.
     running: bool,
     /// Quem está com o teclado.
     typing: Pane,
-    /// O último clique foi no diff: copiar e rolar são dele. Qualquer outra tecla volta para o `typing`.
-    on_diff: bool,
+    /// O último clique foi no diff ou na lista: copiar e rolar são deles. Qualquer outra tecla volta para
+    /// o `typing`.
+    on_side: bool,
 
     diff: Option<Diff>,
     /// De onde o diff vem. Continua valendo depois de fechar o painel.
     diff_dir: PathBuf,
+    /// Só o gerente tem. A lista de sessões dele fica no lugar do diff.
+    panel: Option<Panel>,
+    panel_open: bool,
     split: f32,
     bar: f32,
 }
 
-/// A janela, com o projeto que está nela.
+/// A janela, com a sala que está à vista.
 struct Session<'a> {
     app: &'a mut App,
     room: Room,
-    /// Quem fez a última pergunta ao terminal, e quando.
-    asked: Option<(Pane, Instant)>,
+    /// As outras, com a última que esteve à vista no fim.
+    others: Vec<Room>,
+    /// O número da última sala aberta.
+    last: usize,
+    /// Os terminais que saíram da tela e ainda não terminaram.
+    ending: Vec<(Term, Instant)>,
+    /// Quem fez a última pergunta ao terminal, em que sala, e quando.
+    asked: Option<(usize, Pane, Instant)>,
     modes: sys::Modes,
     /// O teclado está com um menu, e os ajustes que o programa pediu estão desfeitos no terminal.
     lent: bool,
@@ -458,6 +530,7 @@ struct Session<'a> {
 
     menu: Option<OpenMenu>,
     pop: Option<Pop>,
+    bring: Option<Bring>,
     grab: Grab,
     hover: Spot,
     clicked: (Spot, Instant),
@@ -469,18 +542,28 @@ struct Session<'a> {
     /// A mudança veio da pessoa: desenhar já.
     hurry: bool,
     drawn: Instant,
-    quitting: Option<Instant>,
+    quitting: bool,
+    /// O gerente foi para outro terminal.
+    gave: bool,
 }
 
-/// Abre o harness em `dir` com o comando `cmd` e volta quando ele fecha, com o código de saída dele.
-pub fn run(app: &mut App, dir: &Path, cmd: &str) -> io::Result<u8> {
+/// Abre um projeto ou o gerente, e volta quando a última sala fecha, com o código de saída dela.
+pub fn run(app: &mut App, target: &Target) -> io::Result<u8> {
     let events = sys::Events::new()?;
     let size = terminal::size()?;
     let modes = sys::modes()?;
     let now = Instant::now();
     let long_ago = now.checked_sub(INFO_WAIT).unwrap_or(now);
+    let room = match target {
+        Target::Project(dir, cmd) => Room::open(app.label(dir), dir, &usage::watch(cmd, dir, &app.theme), size, &modes)?,
+        Target::Manager(scope, talk) => Room::manager(app, scope, talk.as_deref(), size, &modes)?
+            .ok_or_else(|| io::Error::other("o gerente desta pasta já está aberto em outro terminal"))?,
+    };
     let mut session = Session {
-        room: Room::open(app.label(dir), dir, &usage::watch(cmd, dir, &app.theme), size, &modes)?,
+        room,
+        others: Vec::new(),
+        last: 0,
+        ending: Vec::new(),
         app,
         asked: None,
         modes,
@@ -491,6 +574,7 @@ pub fn run(app: &mut App, dir: &Path, cmd: &str) -> io::Result<u8> {
         partial: Vec::new(),
         menu: None,
         pop: None,
+        bring: None,
         grab: Grab::None,
         hover: Spot::None,
         clicked: (Spot::None, long_ago),
@@ -498,7 +582,8 @@ pub fn run(app: &mut App, dir: &Path, cmd: &str) -> io::Result<u8> {
         dirty: true,
         hurry: false,
         drawn: long_ago,
-        quitting: None,
+        quitting: false,
+        gave: false,
     };
     session.enter()?;
     // tamanho fixo: quem muda é o `draw`. Senão o ratatui mediria a janela de novo no meio do quadro,
@@ -517,33 +602,50 @@ pub fn run(app: &mut App, dir: &Path, cmd: &str) -> io::Result<u8> {
     if !rest.is_empty() {
         sys::write_out(format!("{rest}\x1b[0m\n").as_bytes())?;
     }
+    let gave = session.gave && session.room.panel.is_some();
+    if gave {
+        sys::write_out("o gerente foi para outro terminal\n".as_bytes())?;
+    }
     let status = result?;
-    if session.quitting.is_some() {
-        return Ok(0); // saiu pelo menu: o harness foi fechado de propósito
+    if session.quitting || gave {
+        return Ok(0); // o harness foi fechado de propósito
     }
     Ok(sys::code(status))
 }
 
 impl Room {
+    /// Abre o gerente de `scope`. None se outra janela já cuida da pasta. `talk`: a conversa a continuar.
+    fn manager(app: &App, scope: &Path, talk: Option<&str>, size: (u16, u16), modes: &sys::Modes) -> io::Result<Option<Self>> {
+        let Some((panel, cmd)) = Panel::open(&app.config, &app.theme, scope, talk)? else { return Ok(None) };
+        let room = Self::open("gerente".into(), &panel.manager.scope, &cmd, size, modes)?;
+        let branch = Some(config::display(&panel.manager.scope));
+        // em terminal estreito a lista cobriria a conversa: ela espera o F3
+        Ok(Some(Self { branch, panel: Some(panel), panel_open: size.0 >= MIN_SPLIT, split: TALK, ..room }))
+    }
+
     /// Abre o harness com o comando `cmd`, numa janela do tamanho `size`.
     fn open(label: String, dir: &Path, cmd: &str, (cols, rows): (u16, u16), modes: &sys::Modes) -> io::Result<Self> {
         let rows = rows.saturating_sub((rows >= MIN_ROWS) as u16);
         Ok(Self {
+            id: 0,
             label,
             dir: dir.to_path_buf(),
+            talk: None,
             color: projects::color(dir),
             branch: config::git_branch(dir),
             info_at: None,
             harness: Term::open(cmd, dir, (cols, rows), modes)?,
+            closing: None,
             shells: None,
-            ending: Vec::new(),
             shell_open: false,
             shell_last: false,
             running: false,
             typing: Pane::Harness,
-            on_diff: false,
+            on_side: false,
             diff: None,
             diff_dir: dir.to_path_buf(),
+            panel: None,
+            panel_open: false,
             split: HALF,
             bar: HALF,
         })
@@ -603,6 +705,32 @@ impl Room {
     fn panes(&self) -> Vec<Pane> {
         std::iter::once(Pane::Harness).chain(self.shell_ids().into_iter().map(Pane::Shell)).collect()
     }
+
+    /// Pede ao harness para fechar. Se ele não sair, o `tick` encerra.
+    fn close(&mut self) {
+        if self.closing.is_none() {
+            self.closing = Some(Instant::now());
+            self.harness.signal(sys::SIGTERM);
+        }
+    }
+}
+
+/// A sala à vista e as outras.
+fn rooms<'a>(room: &'a Room, others: &'a [Room]) -> impl Iterator<Item = &'a Room> {
+    std::iter::once(room).chain(others)
+}
+
+/// A sala em que está a sessão `row`: pelo processo, pelo número da conversa ou, quando quem abre o Claude
+/// é outro programa, pela pasta, se só uma pode ser.
+fn room_of(others: &[Room], row: &Row, rows: &[Row]) -> Option<usize> {
+    let by = |test: &dyn Fn(&&Room) -> bool| {
+        let mut found = others.iter().filter(|room| room.panel.is_none()).filter(test);
+        found.next().filter(|_| found.next().is_none()).map(|room| room.id)
+    };
+    let alone = rows.iter().filter(|other| other.dir == row.dir).count() == 1;
+    by(&|room| room.harness.id() == row.pid)
+        .or_else(|| by(&|room| room.talk.as_ref() == Some(&row.id)))
+        .or_else(|| by(&|room| room.dir == row.dir).filter(|_| alone))
 }
 
 impl Session<'_> {
@@ -632,76 +760,289 @@ impl Session<'_> {
 
     // ---- os programas ----
 
+    /// Passa o teclado para quem estiver com ele depois de `change`: desfaz no terminal os ajustes de um e
+    /// refaz os do outro.
+    fn hand(&mut self, change: impl FnOnce(&mut Self)) {
+        let mut out = self.room.pane(self.room.typing).filter.undo();
+        self.tell(FOCUS_OUT);
+        change(self);
+        out.extend(self.room.pane(self.room.typing).filter.apply());
+        if !self.lent {
+            drop(sys::write_out(&out)); // se o terminal fechou, o loop percebe
+        }
+        self.tell(FOCUS_IN);
+        self.dirty = true;
+    }
+
+    /// Avisa quem está com o teclado, se ele quiser saber.
+    fn tell(&mut self, event: &[u8]) {
+        let term = self.room.pane_mut(self.room.typing);
+        if term.filter.wants_focus() {
+            term.push(event);
+            term.flush();
+        }
+    }
+
     /// O tema mudou: o cursor muda junto, e os programas que pediram para saber escolhem as cores de novo.
     fn new_theme(&mut self) {
-        for pane in self.room.panes() {
-            let term = self.room.pane_mut(pane);
-            if term.filter.wants_scheme() {
-                term.push(self.app.theme.scheme());
-                term.flush();
+        for room in std::iter::once(&mut self.room).chain(&mut self.others) {
+            for pane in room.panes() {
+                let term = room.pane_mut(pane);
+                if term.filter.wants_scheme() {
+                    term.push(self.app.theme.scheme());
+                    term.flush();
+                }
             }
         }
     }
 
-    /// Passa o teclado para `pane`: desfaz no terminal os ajustes de um e refaz os do outro.
     fn focus(&mut self, pane: Pane) {
-        self.dirty |= std::mem::take(&mut self.room.on_diff);
+        self.dirty |= std::mem::take(&mut self.room.on_side);
         if pane == self.room.typing {
             return;
         }
-        if !self.lent {
-            let mut out = self.room.pane(self.room.typing).filter.undo();
-            out.extend(self.room.pane(pane).filter.apply());
-            drop(sys::write_out(&out)); // se o terminal fechou, o loop percebe
-        }
-        for (pane, event) in [(self.room.typing, FOCUS_OUT), (pane, FOCUS_IN)] {
-            let term = self.room.pane_mut(pane);
-            if term.filter.wants_focus() {
-                term.push(event);
-                term.flush();
-            }
-        }
-        (self.room.typing, self.dirty) = (pane, true);
+        self.hand(|session| session.room.typing = pane);
         if let (Pane::Shell(id), Some(shells)) = (pane, &mut self.room.shells) {
             shells.active = id;
         }
     }
 
-    fn read(&mut self, pane: Pane) -> bool {
-        let shown = self.room.area(&self.layout(), pane).is_some();
-        let typing = self.room.typing == pane && !self.lent;
+    fn read(&mut self, id: usize, pane: Pane) -> bool {
+        let here = id == self.room.id;
+        let shown = here && self.room.area(&self.layout(), pane).is_some();
+        let typing = here && self.room.typing == pane && !self.lent;
         // com um menu aberto, quem lê o teclado é ele
         let live = self.menu.is_none() && self.pop.is_none();
-        let heard = self.room.pane_mut(pane).read(typing, FRAME, &self.app.theme, live);
-        if heard.asked {
-            self.asked = Some((pane, Instant::now()));
-        }
+        let mut rooms = std::iter::once(&mut self.room).chain(&mut self.others);
+        let Some(room) = rooms.find(|room| room.id == id) else { return false };
+        let heard = room.pane_mut(pane).read(typing, FRAME, &self.app.theme, live);
         if heard.changed {
+            room.info_at.get_or_insert(Instant::now() + INFO_WAIT);
+            room.diff.iter_mut().for_each(Diff::touched);
             self.dirty |= shown;
-            self.room.info_at.get_or_insert(Instant::now() + INFO_WAIT);
-            if let Some(diff) = &mut self.room.diff {
-                diff.touched();
-            }
+        }
+        if heard.asked {
+            self.asked = Some((id, pane, Instant::now()));
         }
         // fora da vista, só o ponto do botão pode mudar
-        if !shown && matches!(pane, Pane::Shell(_)) {
+        if here && !shown && matches!(pane, Pane::Shell(_)) {
             self.dirty |= self.room.running != self.room.hidden_busy(&self.layout());
         }
         heard.changed
     }
 
-    /// O resto da saída do harness, depois que ele terminou. No quit, espera os processos dele que
-    /// ainda estiverem salvando.
-    fn drain(&mut self) {
-        let start = Instant::now();
+    /// O resto da saída do harness, depois que ele terminou. Se fomos nós que pedimos, espera os processos
+    /// dele que ainda estiverem salvando. Com outra sala na janela não espera nada: a tela pararia.
+    fn drain(&mut self, id: usize) {
+        let (start, last) = (Instant::now(), self.others.is_empty());
         loop {
-            let changed = self.read(Pane::Harness);
-            let wait = start.elapsed() < sys::LATE || self.quitting.is_some_and(|t| t.elapsed() < QUIT_WAIT);
-            if self.room.harness.closed || !changed && !wait {
+            let changed = self.read(id, Pane::Harness);
+            let Some(room) = self.room_mut(id) else { return };
+            let asked = room.closing.is_some_and(|t| t.elapsed() < QUIT_WAIT);
+            let wait = last && (asked || start.elapsed() < sys::LATE);
+            if room.harness.closed || !changed && !wait {
                 return;
             }
             if !changed {
                 std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+
+    // ---- as salas ----
+
+    fn room_mut(&mut self, id: usize) -> Option<&mut Room> {
+        std::iter::once(&mut self.room).chain(&mut self.others).find(|room| room.id == id)
+    }
+
+    /// Põe mais uma sala na janela, sem mostrar. O F7 volta à última que esteve à vista, e não a ela.
+    fn add(&mut self, room: Room) -> usize {
+        self.last += 1;
+        self.others.insert(0, Room { id: self.last, ..room });
+        self.last
+    }
+
+    /// Mostra a sala `id`. A que estava à vista continua trabalhando.
+    fn go(&mut self, id: usize) {
+        let Some(at) = self.others.iter().position(|room| room.id == id) else { return };
+        self.let_go();
+        self.hand(|session| {
+            let next = session.others.remove(at);
+            let before = std::mem::replace(&mut session.room, next);
+            session.others.push(before);
+        });
+        self.pop = self.pop.take().filter(|pop| matches!(pop, Pop::Note(..))); // o resto era da outra sala
+        self.hover = Spot::None;
+        drop(sys::write_out(title(&self.room.label).as_bytes()));
+        self.reap(); // enquanto ela esteve fora da vista, ninguém olhou os terminais dela
+    }
+
+    /// F7: do projeto para o gerente dele, e de volta.
+    fn swap(&mut self) {
+        if self.room.panel.is_some() {
+            return self.others.last().map(|room| room.id).into_iter().for_each(|id| self.go(id));
+        }
+        match self.others.iter().find(|room| room.panel.is_some()).map(|room| room.id) {
+            Some(id) => self.go(id),
+            None => self.open_manager(),
+        }
+    }
+
+    /// Abre o gerente da pasta da busca ou, se este projeto está fora dela, o do próprio projeto.
+    fn open_manager(&mut self) {
+        let claude = panel::claude(&self.app.config.harness);
+        if !config::is_installed(claude) {
+            return self.note(format!("{claude} não encontrado no PATH. O gerente é uma sessão do Claude Code."));
+        }
+        let dir = &self.room.dir;
+        let base = config::resolve_dir(&self.app.config.base_dir).filter(|base| dir.starts_with(base));
+        let scope = base.unwrap_or_else(|| dir.clone());
+        if let Some(owner) = manager::covering(&panel::data(), dir) {
+            return self.found(owner);
+        }
+        match Room::manager(self.app, &scope, None, self.size, &self.modes) {
+            Ok(Some(room)) => {
+                let id = self.add(room);
+                self.go(id);
+            }
+            Ok(None) => manager::covering(&panel::data(), &scope).into_iter().for_each(|owner| self.found(owner)),
+            Err(e) => self.note(format!("não consegui abrir o gerente: {e}")),
+        }
+    }
+
+    /// O gerente desta pasta já existe, em outro terminal.
+    fn found(&mut self, owner: Owner) {
+        let text = format!("O gerente de {} está aberto em outro terminal.", config::display(&owner.scope));
+        self.open_pop(Pop::Note(text, Some(owner)));
+    }
+
+    fn note(&mut self, text: String) {
+        let text = if self.bring.is_some() { format!("{BRINGING} {text}") } else { text };
+        self.open_pop(Pop::Note(text, None));
+    }
+
+    /// Pede a conversa do gerente ao outro terminal. Quem recebe ela é o `tick`.
+    fn call(&mut self, owner: Owner) {
+        match manager::call(&panel::data(), &owner.scope) {
+            Ok(()) => {
+                self.pop = Some(Pop::Note(BRINGING.into(), None));
+                self.bring = Some(Bring { owner, since: Instant::now(), next: Instant::now() });
+            }
+            Err(e) => self.note(format!("não consegui chamar o gerente: {e}")),
+        }
+    }
+
+    /// Olha se o outro terminal já soltou o gerente.
+    fn bring(&mut self, mut bring: Bring) {
+        let Bring { owner, since, .. } = &bring;
+        match Room::manager(self.app, &owner.scope, Some(&owner.talk), self.size, &self.modes) {
+            Ok(Some(room)) => {
+                self.pop = None;
+                let id = self.add(room);
+                self.go(id);
+            }
+            Ok(None) if since.elapsed() < BRING_WAIT => {
+                bring.next = Instant::now() + BRING_EVERY;
+                self.bring = Some(bring);
+            }
+            Ok(None) => {
+                manager::uncall(&panel::data(), &owner.scope);
+                self.note("O outro terminal não respondeu. Feche o gerente por lá.".into());
+            }
+            Err(e) => self.note(format!("não consegui abrir o gerente: {e}")),
+        }
+    }
+
+    /// Fecha o aviso. O gerente que estava vindo fica onde está, se a janela de lá ainda não fechou ele.
+    fn close_note(&mut self) {
+        if self.bring.as_ref().is_none_or(|bring| manager::uncall(&panel::data(), &bring.owner.scope)) {
+            (self.pop, self.bring) = (None, None);
+        }
+    }
+
+    /// Recebe a lista nova e o que o gerente pediu.
+    fn hear(&mut self) {
+        let here = self.room.panel.is_some();
+        let rooms = std::iter::once(&mut self.room).chain(&mut self.others);
+        let Some((id, panel)) = rooms.filter_map(|room| Some((room.id, room.panel.as_mut()?))).next() else { return };
+        let asked = panel.manager.view.asks;
+        let (changed, wishes) = panel.manager.receive();
+        self.dirty |= changed && (here || asked != panel.manager.view.asks);
+        for wish in wishes {
+            match wish {
+                Wish::Open(_) if self.quitting => {} // a janela já está fechando
+                Wish::Open(ask) => self.open_asked(id, &ask),
+                Wish::Leave => {
+                    self.gave = true;
+                    self.room_mut(id).into_iter().for_each(Room::close);
+                }
+            }
+        }
+    }
+
+    /// Abre a sessão que o gerente pediu, sem tirar a conversa dele da frente.
+    fn open_asked(&mut self, manager: usize, ask: &Ask) {
+        let (talk, harness) = (manager::new_id(), self.app.config.harness.as_str());
+        let harness = if talks::can_resume(harness) { harness } else { panel::claude(harness) };
+        let harness = usage::watch(harness, &ask.dir, &self.app.theme);
+        let cmd = sys::exec(&format!("{harness} --session-id {talk} -- {}", sys::quote(&ask.text)));
+        let room = Room::open(self.app.label(&ask.dir), &ask.dir, &cmd, self.size, &self.modes);
+        let done = room.map(|room| {
+            let pid = room.harness.id();
+            self.add(Room { talk: Some(talk.clone()), ..room });
+            (talk, pid)
+        });
+        if let Some(panel) = self.room_mut(manager).and_then(|room| room.panel.as_ref()) {
+            panel.manager.opened(ask, done.map_err(|e| e.to_string()));
+        }
+        self.dirty = true;
+    }
+
+    /// Vai até a sessão desta conversa, se ela está aberta nesta janela.
+    fn visit(&mut self, talk: &str) {
+        let rows = self.room.panel.iter().flat_map(|panel| &panel.manager.view.rows).cloned().collect::<Vec<_>>();
+        let row = rows.iter().find(|row| row.id == talk);
+        if let Some(id) = row.and_then(|row| room_of(&self.others, row, &rows)) {
+            self.go(id);
+        }
+    }
+
+    /// O harness da sala `id` terminou: ela fecha. Devolve o código dele se era a última.
+    fn leave_room(&mut self, id: usize, status: ExitStatus) -> Option<ExitStatus> {
+        self.drain(id);
+        let Some(next) = self.others.last().map(|room| room.id) else { return Some(status) };
+        if id == self.room.id {
+            self.go(next);
+        }
+        let at = self.others.iter().position(|room| room.id == id)?;
+        let mut room = self.others.remove(at);
+        self.asked = self.asked.filter(|asked| asked.0 != id);
+        for shell in room.shells.take().into_iter().flat_map(Shells::into_terms) {
+            shell.signal(sys::SIGHUP);
+            self.ending.push((shell, Instant::now()));
+        }
+        // ele quebrou: o que escreveu por último some junto com a sala
+        if room.closing.is_none() && !status.success() {
+            let rest = room.harness.last_line();
+            self.note(format!("{} fechou com erro. {rest}", room.label));
+        }
+        self.gave &= room.panel.is_none();
+        drop(room); // o gerente deixa a pasta
+        sys::give_back();
+        self.dirty = true;
+        None
+    }
+
+    /// Tira da tela os terminais desta sala que terminaram.
+    fn reap(&mut self) {
+        for id in self.room.shell_ids() {
+            match self.room.pane(Pane::Shell(id)).state() {
+                sys::State::Ended(_) => {
+                    drop(self.end_shell(id));
+                    sys::give_back(); // o histórico dele pode ter alguns megabytes
+                }
+                sys::State::Stopped => self.room.pane(Pane::Shell(id)).signal(sys::SIGCONT),
+                sys::State::Running => {}
             }
         }
     }
@@ -727,11 +1068,11 @@ impl Session<'_> {
         Ok(())
     }
 
+    /// Fecha todas as salas.
     fn quit(&mut self) {
-        if self.quitting.is_none() {
-            self.quitting = Some(Instant::now());
-            self.room.harness.signal(sys::SIGTERM);
-        }
+        self.quitting = true;
+        self.room.close();
+        self.others.iter_mut().for_each(Room::close);
     }
 
     // ---- o lado: diff e terminal ----
@@ -739,7 +1080,10 @@ impl Session<'_> {
     fn open(&self) -> Open {
         let min = if self.app.config.diff_side_by_side { SIDE } else { MIN_SIDE };
         Open {
-            diff: self.room.diff.as_ref().map(|_| min),
+            diff: match self.room.panel {
+                Some(_) => self.room.panel_open.then_some(MIN_SIDE),
+                None => self.room.diff.as_ref().map(|_| min),
+            },
             shell: self.room.shell_open,
             typing: matches!(self.room.typing, Pane::Shell(_)),
             shell_last: self.room.shell_last,
@@ -761,14 +1105,22 @@ impl Session<'_> {
         self.dirty = true;
     }
 
-    /// Mostra o diff. Se ele já está à vista, fecha.
-    fn toggle_diff(&mut self) {
+    /// Mostra o diff ou, com o gerente, a lista de sessões. Se já está à vista, fecha.
+    fn toggle_side(&mut self) {
         let shown = self.layout().shows_diff();
+        if self.room.panel.is_some() {
+            (self.room.panel_open, self.room.on_side) = (!shown, false);
+            self.raise(false);
+            if !shown && !self.layout().shows_diff() {
+                self.focus(Pane::Harness); // o terminal, com o teclado, cobria a lista
+            }
+            return;
+        }
         match self.room.diff.take() {
             Some(diff) if shown => {
                 self.room.diff_dir = diff.dir().to_path_buf();
                 diff.close();
-                (self.room.on_diff, self.dirty) = (false, true);
+                (self.room.on_side, self.dirty) = (false, true);
             }
             open => {
                 self.room.diff = open.or_else(|| Diff::new(&self.room.diff_dir).ok());
@@ -780,10 +1132,15 @@ impl Session<'_> {
         }
     }
 
-    /// Abre o campo que troca a pasta do diff.
-    fn edit_diff_path(&mut self) {
+    /// Abre o campo que troca a pasta do diff. Com o gerente, troca a lista pelo registro das mensagens.
+    fn turn_side(&mut self) {
         if !self.layout().shows_diff() {
-            self.toggle_diff();
+            self.toggle_side();
+        }
+        if let Some(panel) = &mut self.room.panel {
+            panel.turn();
+            self.dirty = true;
+            return;
         }
         if self.layout().shows_diff() {
             self.open_pop(Pop::DiffPath(DiffPath::new(&self.room.dir)));
@@ -862,7 +1219,8 @@ impl Session<'_> {
         if matches!(&self.pop, Some(Pop::Shell(menu)) if menu.id == id) {
             self.pop = None;
         }
-        self.asked = self.asked.filter(|(pane, _)| *pane != Pane::Shell(id));
+        let gone = (self.room.id, Pane::Shell(id));
+        self.asked = self.asked.filter(|(room, pane, _)| (*room, *pane) != gone);
         (self.hover, self.dirty) = (Spot::None, true);
         term
     }
@@ -870,7 +1228,7 @@ impl Session<'_> {
     fn close_shell(&mut self, id: Id) {
         if let Some(term) = self.end_shell(id) {
             term.signal(sys::SIGHUP);
-            self.room.ending.push((term, Instant::now()));
+            self.ending.push((term, Instant::now()));
         }
     }
 
@@ -884,6 +1242,7 @@ impl Session<'_> {
         self.hurry = false;
         self.room.running = self.room.hidden_busy(&at);
         let place = self.room.place(&at);
+        let look = self.buttons();
         // o terminal mostra o quadro inteiro de uma vez, se souber fazer isso
         out.backend_mut().write_all(set_mode(2026, true).as_bytes())?;
         if std::mem::take(&mut self.stale) {
@@ -897,8 +1256,13 @@ impl Session<'_> {
                     (cell.fg, cell.bg) = (t.fg, t.bg);
                 }
             }
-            if let (true, Some(area), Some(diff)) = (at.shows_diff(), at.diff, &mut self.room.diff) {
-                diff.draw(buf, t, Look::new(&self.app.config), area, self.hover == Spot::DiffPath);
+            if let (true, Some(area)) = (at.shows_diff(), at.diff) {
+                if let Some(diff) = &mut self.room.diff {
+                    diff.draw(buf, t, Look::new(&self.app.config), area, self.hover == Spot::DiffPath);
+                }
+                if let Some(panel) = &mut self.room.panel {
+                    panel.draw(buf, t, area, self.room.on_side, &|row, rows| room_of(&self.others, row, rows).is_some());
+                }
             }
             if let Some(x) = at.split {
                 draw_split(buf, t, x, at.harness, self.hover == Spot::Split || self.grab == Grab::Split);
@@ -917,7 +1281,7 @@ impl Session<'_> {
                 join(buf, line.rect, line.cut);
             }
             let typing = match self.room.typing {
-                _ if self.room.on_diff => at.diff,
+                _ if self.room.on_side => at.diff,
                 Pane::Harness => Some(at.harness),
                 Pane::Shell(id) => place.panes.iter().find(|p| p.0 == id).map(|p| p.1),
             };
@@ -934,7 +1298,7 @@ impl Session<'_> {
                 let Some(area) = area else { continue };
                 term.draw(buf, t, area);
                 let Some(spot) = cursor_in(term.screen(), area) else { continue };
-                if pane == self.room.typing && !self.room.on_diff {
+                if pane == self.room.typing && !self.room.on_side {
                     cursor = Some(spot);
                 } else {
                     buf[spot].set_bg(t.line); // apagado: o teclado está no outro
@@ -945,9 +1309,9 @@ impl Session<'_> {
                     label: &self.room.label,
                     color: t.projects[self.room.color],
                     branch: self.room.branch.as_deref(),
+                    look,
                     shell: at.shows_shell(),
-                    running: self.room.running,
-                    diff: at.shows_diff(),
+                    side: at.shows_diff(),
                     menu: self.menu.is_some(),
                     hover: self.hover,
                 };
@@ -961,6 +1325,8 @@ impl Session<'_> {
                 menu.draw(f, t);
             } else if let (Some(Pop::DiffPath(path)), Some(area)) = (&self.pop, at.diff) {
                 path.draw(f, t, area);
+            } else if let Some(Pop::Note(text, owner)) = &self.pop {
+                draw_note(f, t, text, owner.is_some(), self.bring.is_some());
             } else if let Some(cursor) = cursor {
                 f.set_cursor_position(cursor);
             }
@@ -969,6 +1335,17 @@ impl Session<'_> {
         Write::flush(out.backend_mut())?;
         (self.dirty, self.drawn) = (false, Instant::now());
         Ok(())
+    }
+
+    /// O que os botões do header mostram agora.
+    fn buttons(&self) -> Buttons {
+        let away = self.others.iter().find_map(|room| room.panel.as_ref());
+        Buttons {
+            running: self.room.running,
+            manager: self.room.panel.is_some(),
+            other: away.is_some() || self.room.panel.is_some() && !self.others.is_empty(),
+            asks: away.is_some_and(|panel| panel.manager.view.asks),
+        }
     }
 
     /// Quando desenhar: já, ou depois de completar o intervalo entre quadros. None = nada a desenhar.
@@ -1017,19 +1394,20 @@ impl Session<'_> {
             let ready = self.wait()?;
             let waiting = self.dirty;
 
-            if ready.harness {
-                self.read(Pane::Harness);
-            }
-            for id in ready.shells {
-                self.read(Pane::Shell(id));
-                if let Some(shell) = self.room.shells.as_ref().and_then(|s| s.get(id)).filter(|shell| shell.closed) {
-                    shell.signal(sys::SIGHUP); // quase sempre já saiu. O aviso de que terminou vem por sinal
+            for (id, pane) in ready.panes {
+                self.read(id, pane);
+                let room = rooms(&self.room, &self.others).find(|room| room.id == id);
+                if let Some(shell) = room.filter(|_| pane != Pane::Harness).map(|room| room.pane(pane)) {
+                    if shell.closed {
+                        shell.signal(sys::SIGHUP); // quase sempre já saiu. O aviso de que terminou vem por sinal
+                    }
                 }
             }
-            if ready.diff && self.room.diff.as_mut().is_some_and(Diff::receive) {
-                self.dirty = true;
+            if ready.bell {
+                self.dirty |= self.room.diff.as_mut().is_some_and(Diff::receive);
+                self.hear();
             }
-            if ready.signal || self.room.harness.closed {
+            if ready.signal || rooms(&self.room, &self.others).any(|room| room.harness.closed) {
                 self.events.clear();
                 if self.events.killed() {
                     self.quit();
@@ -1038,24 +1416,22 @@ impl Session<'_> {
                 if self.events.resized() {
                     self.measure()?;
                 }
-                for id in self.room.shell_ids() {
-                    match self.room.pane(Pane::Shell(id)).state() {
-                        sys::State::Ended(_) => {
-                            drop(self.end_shell(id));
-                            sys::give_back(); // o histórico dele pode ter alguns megabytes
+                self.reap();
+                let states: Vec<_> = rooms(&self.room, &self.others)
+                    .map(|room| (room.id, room.harness.closed, room.harness.state()))
+                    .collect();
+                for (id, closed, state) in states {
+                    match state {
+                        sys::State::Ended(status) => {
+                            if let Some(status) = self.leave_room(id, status) {
+                                return Ok(status);
+                            }
                         }
-                        sys::State::Stopped => self.room.pane(Pane::Shell(id)).signal(sys::SIGCONT),
+                        sys::State::Stopped if id == self.room.id => self.suspend()?,
+                        sys::State::Stopped => self.room_mut(id).into_iter().for_each(|room| room.harness.signal(sys::SIGCONT)),
+                        sys::State::Running if closed => std::thread::sleep(Duration::from_millis(10)),
                         sys::State::Running => {}
                     }
-                }
-                match self.room.harness.state() {
-                    sys::State::Ended(status) => {
-                        self.drain();
-                        return Ok(status);
-                    }
-                    sys::State::Stopped => self.suspend()?,
-                    sys::State::Running if self.room.harness.closed => std::thread::sleep(Duration::from_millis(10)),
-                    sys::State::Running => {}
                 }
             }
             if ready.keys && self.menu.is_none() && self.pop.is_none() {
@@ -1088,25 +1464,29 @@ impl Session<'_> {
                 diff.refresh();
             }
         }
-        if self.room.info_at.is_some_and(|t| t <= now) {
-            self.room.info_at = None;
+        if self.bring.as_ref().is_some_and(|bring| bring.next <= now) {
+            self.bring.take().into_iter().for_each(|bring| self.bring(bring));
+        }
+        if self.room.info_at.take_if(|t| *t <= now).is_some() && self.room.panel.is_none() {
             let branch = config::git_branch(&self.room.dir);
             self.dirty |= branch != self.room.branch;
             self.room.branch = branch;
         }
-        if !self.room.ending.is_empty() {
-            self.room.ending.retain(|(term, since)| {
+        if !self.ending.is_empty() {
+            self.ending.retain(|(term, since)| {
                 if since.elapsed() > QUIT_WAIT {
                     term.signal(sys::SIGKILL);
                 }
                 !matches!(term.state(), sys::State::Ended(_))
             });
-            if self.room.ending.is_empty() {
+            if self.ending.is_empty() {
                 sys::give_back();
             }
         }
-        if self.quitting.is_some_and(|t| t.elapsed() > QUIT_WAIT) {
-            self.room.harness.signal(sys::SIGKILL);
+        for room in rooms(&self.room, &self.others) {
+            if room.closing.is_some_and(|t| t.elapsed() > QUIT_WAIT) {
+                room.harness.signal(sys::SIGKILL);
+            }
         }
     }
 
@@ -1114,34 +1494,33 @@ impl Session<'_> {
     /// Todo prazo daqui tem que sumir ou andar depois de atendido, senão o loop nunca dorme.
     fn wait(&mut self) -> io::Result<Ready> {
         let resize = self.room.panes().into_iter().filter_map(|pane| self.resize_at(pane)).min();
-        let ending = self.quitting.is_some() || !self.room.ending.is_empty();
+        let all = || rooms(&self.room, &self.others);
+        let ending = !self.ending.is_empty() || all().any(|room| room.closing.is_some());
         let next = [
             self.draw_at(),
             resize,
             self.room.info_at,
             self.menu.as_ref().map(|m| m.blink + BLINK),
             self.room.diff.as_ref().and_then(Diff::next),
+            self.bring.as_ref().map(|bring| bring.next),
             ending.then(|| Instant::now() + Duration::from_millis(200)),
         ];
         let wait = next.into_iter().flatten().min().map(|t| t.saturating_duration_since(Instant::now()));
-        let ids = self.room.shell_ids();
-        let shells = self.room.shells().map(|(_, term)| term);
-        let programs: Vec<_> = std::iter::once(&self.room.harness).chain(shells).map(Term::waits).collect();
-        let bells: Vec<_> = self.room.diff.iter().filter_map(Diff::bell).collect();
+        let panes: Vec<_> = all().flat_map(|room| room.panes().into_iter().map(|pane| (room.id, pane))).collect();
+        let programs: Vec<_> = all().flat_map(|room| room.panes().into_iter().map(|pane| room.pane(pane).waits())).collect();
+        let managers = all().filter_map(|room| room.panel.as_ref()?.manager.bell());
+        let bells: Vec<_> = self.room.diff.iter().filter_map(Diff::bell).chain(managers).collect();
         let woke = self.events.wait(wait, &bells, &programs)?;
-        for (pane, (_, write)) in self.room.panes().into_iter().zip(&woke.programs) {
-            if *write {
-                self.room.pane_mut(pane).flush();
+        let mut ready = Ready { keys: woke.keys, signal: woke.signal, bell: woke.bell, panes: Vec::new() };
+        for ((id, pane), (read, write)) in panes.into_iter().zip(woke.programs) {
+            if write {
+                self.room_mut(id).into_iter().for_each(|room| room.pane_mut(pane).flush());
+            }
+            if read {
+                ready.panes.push((id, pane));
             }
         }
-        let read = |i: usize| woke.programs.get(i).is_some_and(|p| p.0);
-        Ok(Ready {
-            keys: woke.keys,
-            signal: woke.signal,
-            diff: woke.bell,
-            harness: read(0),
-            shells: ids.into_iter().enumerate().filter(|(i, _)| read(i + 1)).map(|(_, id)| id).collect(),
-        })
+        Ok(ready)
     }
 
     // ---- teclado e mouse ----
@@ -1157,24 +1536,39 @@ impl Session<'_> {
         let mut bytes = std::mem::take(&mut self.partial);
         bytes.extend(typed);
         // com o teclado em quem perguntou, a resposta já chega no lugar certo
-        let asker = self.asked.filter(|(pane, when)| *pane != self.room.typing && when.elapsed() < REPLY_WAIT);
+        let typing = (self.room.id, self.room.typing);
+        let asker = self.asked.filter(|(id, pane, when)| (*id, *pane) != typing && when.elapsed() < REPLY_WAIT);
         let late = self.app.theme.paints && ask::is_late();
         let (inputs, partial) = split_input(&bytes, asker.is_some() || late);
         self.partial = partial;
         for input in inputs {
             match input {
-                Input::Keys(keys) if self.diff_key(&keys) => {}
-                Input::Keys(keys) => self.press(&keys),
+                Input::Keys(keys) => {
+                    let used = self.side_keys(&keys);
+                    if used < keys.len() {
+                        self.press(&keys[used..]);
+                    }
+                }
                 Input::Reply(bytes) if late && ask::is_color(&bytes) => {} // era do devtator
                 Input::Reply(bytes) => {
-                    let term = self.room.pane_mut(asker.map_or(self.room.typing, |(pane, _)| pane));
-                    term.push(&bytes);
-                    term.flush();
+                    let (id, pane) = asker.map_or(typing, |(id, pane, _)| (id, pane));
+                    if let Some(term) = self.room_mut(id).map(|room| room.pane_mut(pane)) {
+                        term.push(&bytes);
+                        term.flush();
+                    }
                 }
                 Input::Menu => self.open_menu(),
-                Input::Diff => self.toggle_diff(),
+                Input::Side => self.toggle_side(),
                 Input::Shell => self.toggle_shell(),
-                Input::Swap(_) if self.room.on_diff => self.focus(self.room.typing),
+                Input::Manager => self.swap(),
+                // com o gerente são três lugares: a conversa, a lista e o terminal
+                Input::Swap(_) if self.room.on_side && self.room.panel.is_some() && self.layout().shows_shell() => {
+                    self.focus(self.room.active());
+                }
+                Input::Swap(_) if self.room.on_side => self.focus(self.room.typing),
+                Input::Swap(_) if self.room.panel.is_some() && self.room.typing == Pane::Harness && self.layout().shows_diff() => {
+                    self.enter_side();
+                }
                 Input::Swap(key) => match (self.room.typing, &self.room.shells) {
                     (Pane::Shell(_), _) => self.focus(Pane::Harness),
                     (Pane::Harness, Some(_)) => self.show_shell(),
@@ -1186,33 +1580,70 @@ impl Session<'_> {
                     Pane::Harness => self.press(key),
                     Pane::Shell(id) => self.open_shell_menu(id, None),
                 },
-                Input::DiffPath => self.edit_diff_path(),
+                Input::Other => self.turn_side(),
                 Input::Mouse(b, x, y, up) => self.mouse(b, x, y, up),
             }
         }
         Ok(())
     }
 
-    /// As teclas do diff, depois de um clique nele. Devolve false se elas são do programa.
-    fn diff_key(&mut self, keys: &[u8]) -> bool {
-        let Some(diff) = self.room.diff.as_mut().filter(|_| self.room.on_diff) else { return false };
-        // sem nada selecionado o Ctrl+C também fica aqui: interromper o Claude ou um comando sem
-        // querer seria pior
-        if is_ctrl_c(keys) {
-            if let Some(text) = diff.selected() {
-                clipboard::copy(&text);
+    /// Leva o teclado para a lista de sessões.
+    fn enter_side(&mut self) {
+        (self.room.on_side, self.dirty) = (true, true);
+        self.room.panel.iter_mut().for_each(Panel::enter);
+    }
+
+    /// As teclas do lado, depois de um clique nele. Devolve quantas letras eram dele: o resto é do programa.
+    fn side_keys(&mut self, keys: &[u8]) -> usize {
+        let mut used = 0;
+        while self.room.on_side && used < keys.len() {
+            // segurar uma seta manda várias de uma vez, e cada uma começa com o seu ESC
+            let rest = &keys[used..];
+            let end = rest[1..].iter().position(|b| *b == 0x1b).map_or(rest.len(), |at| at + 1);
+            if !self.side_key(&rest[..end]) {
+                break;
             }
-            return true;
+            used += end;
         }
-        if diff.key(keys) {
+        used
+    }
+
+    /// Uma tecla no diff ou na lista. Devolve false se ela é do programa.
+    fn side_key(&mut self, key: &[u8]) -> bool {
+        let room = &mut self.room;
+        let used = if let Some(panel) = &mut room.panel {
+            match panel.key(key) {
+                Key::Other => false,
+                Key::Used => true,
+                Key::Back => {
+                    self.focus(self.room.typing);
+                    true
+                }
+                Key::Go(talk) => {
+                    self.visit(&talk);
+                    true
+                }
+            }
+        } else if let Some(diff) = &mut room.diff {
+            // sem nada selecionado o Ctrl+C também fica aqui: interromper o Claude ou um comando sem
+            // querer seria pior
+            if is_ctrl_c(key) {
+                if let Some(text) = diff.selected() {
+                    clipboard::copy(&text);
+                }
+                return true;
+            }
+            diff.key(key)
+        } else {
+            false
+        };
+        if used {
             self.dirty = true;
-            return true;
+        } else if key != FOCUS_IN && key != FOCUS_OUT {
+            // o aviso de que a janela ganhou ou perdeu o foco não é uma tecla
+            (self.room.on_side, self.dirty) = (false, true);
         }
-        // o aviso de que a janela ganhou ou perdeu o foco não é uma tecla
-        if keys != FOCUS_IN && keys != FOCUS_OUT {
-            (self.room.on_diff, self.dirty) = (false, true);
-        }
-        false
+        used
     }
 
     /// Teclas para quem está com o teclado.
@@ -1235,9 +1666,9 @@ impl Session<'_> {
     /// O que está em (x, y). `press`: a divisão aceita uma coluna de erro.
     fn spot(&self, at: &Layout, x: u16, y: u16, press: bool) -> Spot {
         if at.header && y == 0 {
-            let (cols, running) = (self.size.0, self.room.running);
-            let button = buttons(cols, running).iter().find(|b| (b.3..b.3 + b.4).contains(&x)).map(|b| b.0);
-            let in_tag = x < tag(&self.room.label, cols, running).2;
+            let (cols, look) = (self.size.0, self.buttons());
+            let button = buttons(cols, look).iter().find(|b| (b.3..b.3 + b.4).contains(&x)).map(|b| b.0);
+            let in_tag = x < tag(&self.room.label, cols, look).2;
             return button.map_or(if in_tag { Spot::Tag } else { Spot::None }, Spot::Button);
         }
         let here = Position::new(x, y);
@@ -1355,12 +1786,13 @@ impl Session<'_> {
             match spot {
                 Spot::Tag => self.room.color = projects::next_color(&self.room.dir),
                 Spot::Button(Button::Menu) => self.open_menu(),
-                Spot::Button(Button::Diff) => self.toggle_diff(),
+                Spot::Button(Button::Side) => self.toggle_side(),
+                Spot::Button(Button::Manager) => self.swap(),
                 Spot::Button(Button::Shell) => self.toggle_shell(),
                 Spot::Split => {
                     self.grab = Grab::Split;
                     if double {
-                        self.room.split = HALF;
+                        self.room.split = if self.room.panel.is_some() { TALK } else { HALF };
                     }
                 }
                 Spot::Bar => {
@@ -1375,10 +1807,14 @@ impl Session<'_> {
                         shells.halve(i);
                     }
                 }
-                Spot::DiffPath => self.edit_diff_path(),
+                Spot::DiffPath => self.turn_side(),
                 Spot::Diff => {
-                    self.room.on_diff = true;
+                    self.room.on_side = true;
                     let clicks = self.tap(Position::new(x, y));
+                    let panel = self.room.panel.as_mut();
+                    if let Some(talk) = panel.and_then(|panel| panel.click(x, y, clicks)) {
+                        return self.visit(&talk); // o clique não vale de novo para o diff que aparece ali
+                    }
                     if let Some(diff) = &mut self.room.diff {
                         if diff.click(x, y) {
                             self.grab = Grab::Scroll;
@@ -1389,8 +1825,9 @@ impl Session<'_> {
                 }
                 Spot::Pane(_) | Spot::None => {}
             }
-        } else if let (true, Spot::Diff | Spot::DiffPath, Some(diff)) = (wheel, spot, &mut self.room.diff) {
-            diff.wheel(x, y, b & 1 == 1);
+        } else if wheel && matches!(spot, Spot::Diff | Spot::DiffPath) {
+            self.room.diff.iter_mut().for_each(|diff| diff.wheel(x, y, b & 1 == 1));
+            self.room.panel.iter_mut().for_each(|panel| panel.wheel(b & 1 == 1));
             self.dirty = true;
         }
     }
@@ -1451,7 +1888,8 @@ impl Session<'_> {
 
     /// Abre o menu por cima. O harness continua trabalhando atrás dele.
     fn open_menu(&mut self) {
-        self.menu = Some(OpenMenu { menu: Menu::new(), eye: true, blink: Instant::now() });
+        let menu = Menu::new().with(self.room.panel.is_some());
+        self.menu = Some(OpenMenu { menu, eye: true, blink: Instant::now() });
         // com o menu aberto, quem recebe o mouse é ele, inclusive o aviso de que o botão soltou
         self.let_go();
         (self.hover, self.dirty) = (Spot::None, true);
@@ -1547,6 +1985,21 @@ impl Session<'_> {
                         }
                     }
                 }
+                // um aviso pode aparecer enquanto a pessoa digita: letra nenhuma fecha ele. Com o gerente vindo é só
+                // o Esc, para um segundo Enter não desistir dele
+                (Some(Pop::Note(_, owner)), event) => {
+                    let coming = self.bring.is_some();
+                    let enter = match event {
+                        Event::Key(key) if key.kind != KeyEventKind::Press => continue,
+                        Event::Key(key) if key.code == KeyCode::Esc => false,
+                        Event::Key(key) if key.code == KeyCode::Enter && !coming => true,
+                        Event::Mouse(ev) if matches!(ev.kind, MouseEventKind::Down(_)) && !coming => false,
+                        _ => continue,
+                    };
+                    let owner = owner.take().filter(|_| enter);
+                    self.close_note();
+                    owner.into_iter().for_each(|owner| self.call(owner));
+                }
                 (None, _) => {}
             }
         }
@@ -1554,7 +2007,7 @@ impl Session<'_> {
     }
 
     fn menu_input(&mut self) -> io::Result<()> {
-        let menu_button = buttons(self.size.0, self.room.running)[0];
+        let menu_button = buttons(self.size.0, self.buttons())[0];
         // com zero, o `use-dev-tty` do crossterm nem olha o teclado
         while let Some(event) = ask::event(Duration::from_millis(1))? {
             let Some(open) = &mut self.menu else { break };
@@ -1577,6 +2030,9 @@ impl Session<'_> {
             match answer {
                 Answer::None => {}
                 Answer::Back => self.menu = None,
+                Answer::Quit if !self.others.is_empty() && !open.menu.asked() => {
+                    open.menu.ask(format!("enter de novo fecha as {} sessões", self.others.len() + 1));
+                }
                 Answer::Quit => {
                     self.menu = None;
                     self.quit();
@@ -1595,10 +2051,11 @@ impl Session<'_> {
 #[derive(Default)]
 struct Ready {
     keys: bool,
-    harness: bool,
-    shells: Vec<Id>,
     signal: bool,
-    diff: bool,
+    /// O git ou a thread do gerente têm algo pronto.
+    bell: bool,
+    /// Quem escreveu, e em que sala.
+    panes: Vec<(usize, Pane)>,
 }
 
 // ---- peças da tela ----
@@ -1614,11 +2071,11 @@ struct Header<'a> {
     label: &'a str,
     color: Color,
     branch: Option<&'a str>,
+    look: Buttons,
     /// O que está à vista: o botão fica aceso.
     shell: bool,
-    diff: bool,
+    side: bool,
     menu: bool,
-    running: bool,
     hover: Spot,
 }
 
@@ -1634,22 +2091,23 @@ impl Header<'_> {
             buf.set_style(Rect { x, y: 0, width, height: 1 }.intersection(bar), Style::new().bg(color));
         };
 
-        let (parent, name, w) = tag(self.label, cols, self.running);
+        let (parent, name, w) = tag(self.label, cols, self.look);
         put(buf, 1, 0, t.span(t.soft_on(self.color), parent.to_string()));
         put(buf, 1 + Span::raw(parent).width() as u16, 0, t.strong(t.paper, name));
         paint(buf, 0, w, if self.hover == Spot::Tag { mix(self.color, t.fg, 0.35) } else { self.color });
 
         // a branch cabe inteira ou some
-        let room = buttons(cols, self.running)[2].3.saturating_sub(w + 3) as usize;
+        let room = buttons_start(cols, self.look).saturating_sub(w + 3) as usize;
         if let Some(branch) = self.branch.filter(|b| Span::raw(*b).width() <= room) {
             put(buf, w + 2, 0, t.span(t.muted, branch.to_string()));
         }
 
-        for (id, name, key, x, w) in buttons(cols, self.running) {
+        for (id, name, key, x, w) in buttons(cols, self.look) {
             let on = match id {
                 Button::Shell => self.shell,
-                Button::Diff => self.diff,
+                Button::Side => self.side,
                 Button::Menu => self.menu,
+                Button::Manager => false,
             };
             let back = match (on, self.hover == Spot::Button(id)) {
                 (true, _) => t.accent,
@@ -1659,6 +2117,8 @@ impl Header<'_> {
             put(buf, x + 1, 0, if on { t.strong(t.paper, name) } else { t.span(t.fg, name) });
             if name.starts_with('●') {
                 put(buf, x + 1, 0, t.span(t.added, "●"));
+            } else if name.starts_with('?') {
+                put(buf, x + 1, 0, t.strong(t.warn, "?"));
             }
             let color = match (on, back == t.line) {
                 (true, _) => t.soft_on(back),
@@ -1669,6 +2129,28 @@ impl Header<'_> {
             paint(buf, x, w, back);
         }
     }
+}
+
+/// Um aviso no meio da tela. `bring`: o Enter traz o gerente de outro terminal. `wait`: ele está vindo.
+fn draw_note(f: &mut Frame, t: &Theme, text: &str, bring: bool, wait: bool) {
+    let area = f.area();
+    let w = NOTE.min(area.width);
+    let lines = wrap(text, w.saturating_sub(4) as usize, 6);
+    let h = (lines.len() as u16 + 2).min(area.height);
+    let rect = Rect { x: letters::center(area, w), y: (area.height - h) / 2, width: w, height: h };
+    t.fill_box(f, rect);
+    f.render_widget(t.panel(t.line).title_top(t.name("gerente")), rect);
+    let buf = f.buffer_mut();
+    for (y, line) in (rect.y + 1..rect.bottom().saturating_sub(1)).zip(lines) {
+        put(buf, rect.x + 2, y, t.span(t.fg, line));
+    }
+    let keys = match (bring, wait) {
+        (true, _) => &[("enter", "traz a conversa para cá"), ("esc", "deixa lá")][..],
+        (_, true) => &[("esc", "desiste")],
+        _ => &[("esc", "fecha")],
+    };
+    letters::blank(buf, t, Rect { y: rect.bottom(), height: 1, ..rect });
+    put(buf, rect.x + 2, rect.bottom(), t.keys(keys));
 }
 
 /// Cor de uma divisão: clara com o mouse em cima, e o puxador mais forte que a linha.
@@ -1774,15 +2256,16 @@ mod tests {
                 keys(b"ab"),
                 Input::Mouse(35, 9, 3, false),
                 keys(b"c\x1b[A"),
-                Input::Diff,
+                Input::Side,
                 Input::Mouse(0, 0, 0, true),
                 Input::Menu,
                 Input::Shell,
                 Input::Swap(b"\x1b[15~"),
             ]
         );
-        let new = split_input(b"\x1b[17~\x1b[1;2R\x1b[13;2~\x1b[15;2~", true).0;
-        assert_eq!(new, [Input::ShellMenu(F6[0]), Input::DiffPath, Input::DiffPath, Input::Next(SHIFT_F5[0])]);
+        let new = split_input(b"\x1b[17~\x1b[1;2R\x1b[13;2~\x1b[15;2~\x1b[18~", true).0;
+        let want = [Input::ShellMenu(F6[0]), Input::Other, Input::Other, Input::Next(SHIFT_F5[0]), Input::Manager];
+        assert_eq!(new, want);
         assert_eq!(rest, b"\x1b[<0;5"); // completa na próxima leitura
         assert_eq!(split_input(b"\x1b", false).0, [keys(b"\x1b")]); // Esc sozinho não espera
     }
@@ -1903,33 +2386,42 @@ mod tests {
     #[test]
     fn header_em_qualquer_largura() {
         let t = crate::theme::for_config(&config::Config::default()).0;
-        let text = |cols: u16, running: bool| -> String {
+        let text = |cols: u16, look: Buttons| -> String {
             let mut buf = Buffer::empty(Rect::new(0, 0, cols, 2));
             let head = Header {
                 label: "cliente/loja",
                 color: t.projects[0],
                 branch: Some("main"),
+                look,
                 shell: true,
-                diff: false,
+                side: false,
                 menu: false,
-                running,
                 hover: Spot::None,
             };
             head.draw(&mut buf, &t);
             (0..cols).map(|x| buf[(x, 0)].symbol().to_string()).collect()
         };
+        let plain = Buttons::default();
         assert_eq!(
-            text(100, false),
+            text(100, plain),
             " cliente/loja   main".to_string() + &" ".repeat(46) + " terminal F4   diff F3   menu F2  "
         );
-        assert!(text(100, true).contains(" ● terminal F4   diff F3 "));
-        assert!(text(76, false).starts_with(" cliente/loja   main   "));
-        assert!(text(50, false).starts_with(" loja   main "));
-        assert!(text(36, false).starts_with(" loja ") && !text(36, false).contains("main"));
+        assert!(text(100, Buttons { running: true, ..plain }).contains(" ● terminal F4   diff F3 "));
+        assert!(text(76, plain).starts_with(" cliente/loja   main   "));
+        assert!(text(50, plain).starts_with(" loja   main "));
+        assert!(text(36, plain).starts_with(" loja ") && !text(36, plain).contains("main"));
+        // com o gerente na janela, há para onde ir
+        let other = Buttons { other: true, ..plain };
+        assert!(text(100, other).ends_with("  gerente F7   terminal F4   diff F3   menu F2  "));
+        assert!(text(100, Buttons { asks: true, ..other }).contains("  ? gerente F7   terminal F4 "));
+        let manager = Buttons { manager: true, ..other };
+        assert!(text(100, manager).ends_with("  projeto F7   terminal F4   sessões F3   menu F2  "));
         for cols in 0..120 {
-            text(cols, cols % 2 == 0);
-            let [menu, diff, shell] = buttons(cols, false);
-            assert!(cols < 28 || shell.3 + shell.4 < diff.3 && diff.3 + diff.4 < menu.3 && menu.3 + menu.4 < cols);
+            for look in [plain, other, Buttons { running: true, asks: true, ..other }, manager] {
+                text(cols, look);
+                let all = buttons(cols, look);
+                assert!(cols < 46 || all[0].3 + all[0].4 < cols && all.is_sorted_by(|a, b| b.3 + b.4 < a.3), "{cols}");
+            }
         }
         assert_eq!(title("cliente/loja"), "\x1b]2;loja · devtator\x07");
     }
@@ -1950,10 +2442,10 @@ mod tests {
             label: "cliente/loja",
             color: t.projects[0],
             branch: Some("main"),
+            look: Buttons::default(),
             shell: true,
-            diff: true,
+            side: true,
             menu: false,
-            running: false,
             hover: Spot::None,
         };
         time("header", &mut || head.draw(&mut a, &t));

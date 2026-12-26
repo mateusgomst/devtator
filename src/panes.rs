@@ -194,6 +194,10 @@ impl Shells {
         self.terms.iter_mut().find(|t| t.0 == id).map(|t| &mut t.1)
     }
 
+    pub fn into_terms(self) -> impl Iterator<Item = Term> {
+        self.terms.into_iter().map(|t| t.1)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (Id, &Term)> {
         self.terms.iter().map(|t| (t.0, &t.1))
     }

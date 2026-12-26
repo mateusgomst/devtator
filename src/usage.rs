@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ratatui::style::{Color, Modifier};
 use ratatui::text::Span;
 use serde::Deserialize;
+use serde_json::{Value, json};
 
 use crate::theme::{self, Theme};
 use crate::{config, sys, talks};
@@ -57,31 +58,40 @@ fn colors(own: Option<&str>, light: bool) -> Option<&'static str> {
 }
 
 /// Os ajustes da sessão. `exe` já vem como o shell do Claude precisa.
-fn settings(exe: &str, line: bool, colors: Option<&str>) -> String {
+fn settings(exe: &str, line: bool, colors: Option<&str>) -> Value {
     let mut out = serde_json::Map::new();
     if line {
         let command = format!("{exe} {FLAG} {}", theme::native_code());
-        let line = serde_json::json!({ "type": "command", "command": command.trim_end(), "refreshInterval": EVERY });
+        let line = json!({ "type": "command", "command": command.trim_end(), "refreshInterval": EVERY });
         out.insert("statusLine".into(), line);
     }
     if let Some(colors) = colors {
         out.insert("theme".into(), colors.into());
     }
-    serde_json::Value::from(out).to_string()
+    out.into()
+}
+
+/// Os mesmos ajustes para o gerente, que tem um arquivo só dele.
+pub fn for_manager(exe: &str, root: &Path, dir: &Path, t: &Theme) -> Value {
+    let own = Own::read(root, dir);
+    settings(&for_claude(exe), !own.line, colors(own.theme.as_deref(), t.light))
 }
 
 #[cfg(unix)]
 fn with(cmd: &str, exe: &str, line: bool, colors: Option<&str>) -> String {
-    let settings = settings(&quote(exe), line, colors);
-    // o Claude toma o lugar do sh, um processo a menos. Com `FOO=1` na frente o `exec` não funciona
-    let exec = if cmd.split_whitespace().next().is_some_and(|word| word.contains('=')) { "" } else { "exec " };
-    format!("{exec}{} --settings {}", cmd.trim_end(), quote(&settings))
+    let settings = settings(&for_claude(exe), line, colors).to_string();
+    sys::exec(&format!("{} --settings {}", cmd.trim_end(), sys::quote(&settings)))
+}
+
+#[cfg(unix)]
+fn for_claude(exe: &str) -> String {
+    sys::quote(exe)
 }
 
 /// No Windows as aspas do JSON não passam inteiras por um `claude.cmd`, então ele vai num arquivo.
 #[cfg(windows)]
 fn with(cmd: &str, exe: &str, line: bool, colors: Option<&str>) -> String {
-    with_file(cmd, &settings(&for_claude(exe), line, colors), &config::dir().join("uso.json"))
+    with_file(cmd, &settings(&for_claude(exe), line, colors).to_string(), &config::dir().join("uso.json"))
 }
 
 #[cfg(windows)]
@@ -101,13 +111,8 @@ fn for_claude(exe: &str) -> String {
     let plain = |path: &String| path.chars().all(|c| c.is_alphanumeric() || r"\/:._-~".contains(c));
     match Some(exe.to_string()).filter(plain).or_else(|| sys::short(exe).filter(plain)) {
         Some(path) => path.replace('\\', "/"),
-        None => quote(&exe.replace('\\', "/")), // só no Git Bash
+        None => format!("'{}'", exe.replace('\\', "/").replace('\'', r"'\''")), // só no Git Bash
     }
-}
-
-/// Um argumento para o `sh`.
-fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 /// O que a pessoa já escolheu no Claude, para ela ou para o projeto. O `--settings` tomaria o lugar.
@@ -371,8 +376,8 @@ mod tests {
 
     #[test]
     fn o_claude_fica_na_luz_do_tema() {
-        assert_eq!(settings("d", false, colors(Some("dark"), true)), r#"{"theme":"auto"}"#);
-        assert_eq!(settings("d", false, colors(Some("custom:meu"), true)), "{}");
+        assert_eq!(settings("d", false, colors(Some("dark"), true)), json!({ "theme": "auto" }));
+        assert_eq!(settings("d", false, colors(Some("custom:meu"), true)), json!({}));
         assert_eq!((colors(None, true), colors(Some("auto"), false)), (Some("auto"), Some("auto")));
         assert_eq!(colors(Some("dark-daltonized"), true), Some("light-daltonized"));
         assert_eq!(colors(Some("light-ansi"), false), Some("dark-ansi"));
@@ -402,7 +407,7 @@ mod tests {
         let (file, exe) = (dir.join("uso.json"), dir.join("com espaço/devtator.exe"));
         fs::write(&exe, "").unwrap();
         let run = |exe: &str| {
-            let cmd = with_file("claude --model=opus ", &settings(&for_claude(exe), true, None), &file);
+            let cmd = with_file("claude --model=opus ", &settings(&for_claude(exe), true, None).to_string(), &file);
             assert_eq!(cmd, format!("claude --model=opus --settings \"{}\"", file.display()));
             let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
             json["statusLine"]["command"].as_str().unwrap().to_string()

@@ -112,6 +112,11 @@ impl Program {
         conpty::Program::open(&launch, cols, rows).map(|program| Self(Some(program)))
     }
 
+    /// O número do processo. Zero se ele não existe.
+    pub fn id(&self) -> u32 {
+        self.0.as_ref().map_or(0, |p| p.pid)
+    }
+
     /// Um programa que não existe, para os testes.
     #[cfg(test)]
     pub fn none() -> Self {
@@ -181,6 +186,18 @@ impl Write for Program {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+/// Um argumento entre aspas. O que o cmd entenderia dentro delas vira um espaço.
+pub fn quote(text: &str) -> String {
+    let safe = |c: char| if c.is_control() || "\"%!^".contains(c) { ' ' } else { c };
+    let text: String = text.chars().map(safe).collect();
+    format!("\"{}\"", text.trim_end_matches('\\')) // uma barra no fim seguraria as aspas
+}
+
+/// Aqui um `.exe` já abre direto, sem o cmd no meio.
+pub fn exec(cmd: &str) -> String {
+    cmd.to_string()
 }
 
 /// O código de saída de um programa. O Windows usa números maiores que os do shell.

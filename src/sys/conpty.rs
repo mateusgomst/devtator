@@ -122,8 +122,6 @@ pub struct Program {
     /// Zero = já fechado.
     console: AtomicIsize,
     process: OwnedHandle,
-    /// O número do processo. Só os testes usam.
-    #[allow(dead_code)]
     pub pid: u32,
     /// Só conta quantos processos ainda rodam. Fechar não encerra ninguém: uma janela aberta pelo
     /// terminal continua viva.
