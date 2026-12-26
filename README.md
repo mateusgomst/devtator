@@ -5,7 +5,7 @@
 <p align="center">
   <b>Troque de projeto na velocidade do terminal.</b><br>
   Um comando abre o projeto com a sua IA. O git diff e o shell ficam a uma tecla.<br>
-  Feito em Rust, para desenvolvedores que não querem perder tempo.
+  Mais produtividade, com tudo o que você precisa para desenvolver em um só lugar. Feito em Rust.
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@ Funciona com o **Claude Code**, o **Codex**, o **Kiro** ou qualquer outro comand
 
 ## Por que existe
 
-Eu passo o dia no Claude Code, trocando de projeto, e só queria fazer isso rápido. O que testei vinha com telas e recursos demais. Então fiz o devtator para resolver essa dor e nada além: abrir o projeto, ver o que a IA mudou e seguir trabalhando.
+Eu passo o dia no Claude Code, trocando de projeto, e só queria fazer isso rápido. O que testei vinha com telas e recursos demais. Então fiz o devtator só com o que uso todo dia: abrir o projeto, ver o que a IA mudou e seguir trabalhando.
 
 ## Instalar
 
