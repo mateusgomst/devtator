@@ -82,7 +82,7 @@ Medido em 26/12/2026, com os binários intercalados na mesma máquina (mediana).
 - [x] Nada quebra de 20×5 até 300×100, e a ajuda não muda de lugar.
 - [x] Ao fechar dentro do harness, a tela dele volta igual.
 - [x] Metas de velocidade medidas antes e depois.
-- [ ] Testes no Linux e no Windows. No Linux passam. Os do Windows rodam no GitHub, com o PR.
+- [x] Testes no Linux e no Windows, nas máquinas do GitHub.
 
 ## Depois
 
