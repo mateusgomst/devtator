@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 132" width="132" height="132">
+<rect width="132" height="132" rx="12" fill="#1e1f22"/>
+<circle cx="66" cy="54" r="37" fill="none" stroke="#74777e" stroke-width="2" stroke-dasharray="5 5"/>
+<path d="M66 42v24M54 54h24" stroke="#a3a7ae" stroke-width="3"/>
+<text x="66" y="115" font-family="DejaVu Sans Mono,Menlo,Consolas,monospace" text-anchor="middle" font-size="13.0" font-weight="700" fill="#a3a7ae">Você?</text>
+</svg>
