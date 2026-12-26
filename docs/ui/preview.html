@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>devtator UI v28</title>
-<meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com o header, o uso do plano, o git diff e os terminais divididos ao lado, e o menu com options, help e quit. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
+<title>devtator UI v29</title>
+<meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com o header, o uso do plano, o git diff e os terminais divididos ao lado, o gerente com a lista das sessões abertas, e o menu com options, help e quit. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
 <style>
 /* a fonte do terminal: a do sistema quando existe, senão baixa a mesma */
 @font-face{font-family:"DejaVu Mono";src:local("DejaVu Sans Mono"),url(https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono.ttf);font-weight:400}
@@ -37,7 +37,7 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <body>
 <main>
 <h1>Telas do devtator</h1>
-<p>Clique no terminal e siga pelo teclado, do começo ao fim: configurar, buscar, abrir o Claude, ver o diff, usar o terminal e chamar o menu. As pastas, a conversa e os números são só exemplos.</p>
+<p>Clique no terminal e siga pelo teclado, do começo ao fim: configurar, buscar, abrir o Claude, ver o diff, usar o terminal, ir ao gerente e chamar o menu. As pastas, a conversa e os números são só exemplos.</p>
 <div class="bar" role="group" aria-label="Tema">
   <button data-t="devtator">devtator</button>
   <button data-t="brasa">brasa</button>
@@ -54,13 +54,14 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
   <button id="s-inicio" aria-pressed="true">Primeira vez</button>
   <button id="s-lista" aria-pressed="false">Busca</button>
   <button id="s-claude" aria-pressed="false">Dentro do Claude</button>
+  <button id="s-gerente" aria-pressed="false">Gerente</button>
   <span class="gap"></span>
   <button id="k-f4">Terminal</button>
   <button id="k-f3">Diff</button>
   <button id="k-hi" aria-pressed="false">Limite apertando</button>
   <button id="k-f2">Menu</button>
 </div>
-<div id="win"><div id="title"></div><canvas id="t" tabindex="0" role="img" aria-label="Terminal com as telas do devtator: primeira vez, busca, sessão do Claude com diff e terminal, e menu"></canvas></div>
+<div id="win"><div id="title"></div><canvas id="t" tabindex="0" role="img" aria-label="Terminal com as telas do devtator: primeira vez, busca, sessão do Claude com diff e terminal, gerente com a lista de sessões, e menu"></canvas></div>
 <p id="say" aria-live="polite"></p>
 
 <h2>Temas</h2>
@@ -84,6 +85,7 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Campo</td><td>Uma linha normal, sem letra grande. Em cima ficam o nome e a pasta onde você está.</td></tr>
 <tr><td>Foco</td><td>A linha escolhida ganha um fundo e a marca <b>▌</b>, como no diff, no menu do terminal e em options. As outras continuam legíveis. As letras encontradas ficam sublinhadas, na cor de destaque.</td></tr>
 <tr><td>Continuar</td><td>As 3 últimas conversas do Claude, com o nome, a pasta e há quanto tempo. <b>Enter</b> ou um clique volta para a mesma conversa. A última já vem escolhida. Ao digitar ou entrar numa pasta, elas somem. As que estão abertas em outra janela não aparecem.</td></tr>
+<tr><td>Gerente</td><td>A linha em cima das conversas abre o gerente da pasta mostrada, com <b>Enter</b>, um clique ou <b>F7</b>. Se ele já está aberto em outro terminal, ela diz onde e traz a conversa para cá.</td></tr>
 <tr><td>Mouse</td><td>O clique abre a conversa ou a pasta e a roda move a seleção. Para selecionar texto, use <b>Shift</b>.</td></tr>
 </table>
 
@@ -104,7 +106,17 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Divisão</td><td>Arraste a linha do meio para ajustar. Dois cliques voltam à metade. O mesmo vale para a barra do terminal.</td></tr>
 <tr><td>Teclado</td><td><b>F5</b> ou um clique troca entre o Claude e o terminal. As linhas em volta de quem está com ele ficam na cor de destaque, e o cursor dele fica aceso.</td></tr>
 <tr><td>F2 abre o menu</td><td>O Claude já usa <b>Esc</b> para interromper uma resposta e <b>Esc Esc</b> para voltar no histórico, então essa tecla continua dele. Na busca, <b>Esc</b> abre o menu.</td></tr>
-<tr><td>Menu</td><td><b>options</b> abre as opções, <b>help</b> mostra as teclas e <b>quit</b> fecha tudo e volta para o shell.</td></tr>
+<tr><td>Menu</td><td><b>options</b> abre as opções, <b>help</b> mostra as teclas e <b>quit</b> fecha tudo e volta para o shell. Com o gerente e um projeto abertos, ele avisa quantas sessões fecham e pede outro <b>Enter</b>.</td></tr>
+</table>
+
+<h2>Gerente</h2>
+<table>
+<tr><td>O que é</td><td>Uma sessão do Claude que acompanha as outras: vê o que cada uma faz, leva recado de uma a outra e avisa quando duas mexem no mesmo arquivo. Não edita os projetos e pergunta antes de commit, push ou de mudar um objetivo.</td></tr>
+<tr><td>Ir e voltar</td><td><b>F7</b> dentro de um projeto vai para o gerente, e de novo volta. O projeto continua trabalhando enquanto isso. O botão <b>? gerente</b> avisa que ele espera uma resposta sua.</td></tr>
+<tr><td>Lista</td><td>As sessões abertas em qualquer terminal, por pasta. As que esperam por você ficam em cima, com a pasta à direita. Cada uma tem o nome, o estado, quantas etapas já foram e a próxima.</td></tr>
+<tr><td>Estados</td><td><b>?</b> espera você, <b>▸</b> trabalhando, <b>■</b> terminou, <b>…</b> comando rodando. O símbolo vem sempre com o texto, nunca só com a cor. <b>!</b> avisa que outra sessão mudou o mesmo arquivo.</td></tr>
+<tr><td>Escolher</td><td><b>F5</b> leva o teclado para a lista, e <b>↑ ↓</b> ou um clique escolhe. A escolhida ganha o fundo e a marca <b>▌</b>, e abre o objetivo e as etapas. <b>Enter</b>, ou dois cliques, vai até ela, se está aberta nesta janela.</td></tr>
+<tr><td>Mensagens</td><td><b>Shift+F3</b> troca a lista pelo registro do que o gerente mandou: quando, para quem, o quê, por quê e se já foi entregue.</td></tr>
 </table>
 </main>
 <script>
@@ -161,12 +173,12 @@ let scene='inicio', menu=null, sel=0, k=0, eye=true, stopped=false;
 const TREE=[['blog','main'],['cliente','',[['api','main'],['infra','main'],['loja','main'],['portal','develop']]],['dotfiles','main'],['estudos','',[['ia','main'],['rust','main']]],['landing','develop'],['loja-antiga','main'],['notas',''],['painel','feat/login'],['portfolio','main'],['receitas','main'],['scripts',''],['site-evento','develop'],['testes-carga','main'],['utilitarios',''],['vitrine','main'],['wiki','main']];
 const KNOWN=['/var/www','/home/voce/projetos','/home/voce/dev'], HARN=['Claude Code','Codex','Kiro'];
 const HIST=[
- {t:'Cálculo do frete por faixa de CEP',p:'cliente/loja',b:'main',a:'há 5 min',c:[['>','o frete tem que usar a faixa do CEP, no projeto todo'],['●','Pronto. A API, o site e o app usam a mesma faixa, e um CEP sem entrega mostra erro em vez de cobrar errado.']]},
+ {t:'Frete por CEP',p:'cliente/loja',b:'main',a:'há 5 min',c:[['>','o frete tem que usar a faixa do CEP, no projeto todo'],['●','Pronto. A API, o site e o app usam a mesma faixa, e um CEP sem entrega mostra erro em vez de cobrar errado.']]},
  {t:'Login com código por e-mail',p:'painel',b:'feat/login',a:'há 2 h',c:[['>','quero entrar com um código por e-mail, sem senha'],['●','O código chega e vale por 10 minutos. Falta a tela de reenviar. Continuo por ela?']]},
  {t:'Página do evento no celular',p:'site-evento',b:'develop',a:'ontem',c:[['>','no celular o botão de inscrição some'],['●','Achei: ele ficava atrás do rodapé. Corrigi e testei em três tamanhos de tela.']]},
  {t:'Relatório de vendas do mês',p:'cliente/api',b:'main',a:'há 3 dias',c:[['>','o relatório do mês está somando devolução como venda'],['●','Corrigido. As devoluções agora entram numa linha separada.']]}];
 let talk=null;
-const nh=()=>q||cwd?0:Math.min(3,HIST.length);
+const nh=()=>q||cwd?0:Math.min(3,HIST.length), head=()=>q?0:1; // as conversas e, em cima delas, a linha do gerente
 let q='', cwd=null, row=0, proj='cliente/loja', branch='main', field=0, path='/var/www', harn=0;
 
 function dim(h,k){ // vira cinza e se aproxima do fundo
@@ -190,6 +202,7 @@ function box(x,y,w,h,t){
 let term=false, focus='claude', hsp=.5, pr=0; // terminal aberto, quem tem o teclado, altura da barra e fim do painel do diff
 let diff=false, split=.5, top=-1, inp='', drag=false, hot=null;
 let lat=false, word1=true, color=true, file=0, ltop=0, last=0, vis=[], osel=0;
+let mgr=false, other=null, log=false, who=null, scope='', model=0, ask=true, sure=false; // o gerente à vista, a sala do outro lado e a linha escolhida
 // uso do Claude: nome, porcentagem e quanto falta para zerar
 let hi=false; // o exemplo com o limite apertando
 const heat=p=>p>=90?RED:p>=75?YEL:GREEN;
@@ -365,10 +378,10 @@ function setTheme(name,light){
   const old=[GREEN,FG,MUTED],t=derive(TM=name,LUZ=light);
   ({bg:BG,fg:FG,acc:ACC,muted:MUTED,line:LINE,faint:FAINT,bar:BAR,box:BOX,blue:BLUE,orange:ORANGE,green:GREEN,red:RED,yellow:YEL,kw:KW,ctl:CTL,fn:FN,str:STR,num:NUM,com:COM,typ:TYP,vari:VAR,hue:HUE}=t);
   INK=light?'#000000':'#ffffff';PUN=FG;BACK={'+':t.add,'-':t.del};FADE=[0,.16,.32,.48,.64].map(k=>mixc(ACC,LINE,k));
-  const now2=[GREEN,FG,MUTED];for(const l of [tl,...Object.values(OFF).map(o=>o.tl)].flat())if(l[2])l[2]=now2[old.indexOf(l[2])]||l[2];
+  const now2=[GREEN,FG,MUTED];for(const l of [ROOM(),other].filter(Boolean).flatMap(r=>[r.tl,...Object.values(r.OFF).map(o=>o.tl)]).flat())if(l[2])l[2]=now2[old.indexOf(l[2])]||l[2];
   for(const f of FILES)delete f.rows;
 }
-const need=()=>lat?70:32;
+const need=()=>lat&&!mgr?70:32;
 const COR={'cliente/loja':0};
 const hue=p=>HUE[COR[p]??=Object.keys(COR).length%8];
 // o que aparece: sem largura, um por vez cobre a tela; sem altura, só o que está com o teclado
@@ -413,6 +426,7 @@ function drawPop(){
     put(x+2,y+1+i,sure?'× fechar mesmo assim':i===4&&zoom?'↙ voltar ao tamanho':t,sure?RED:on?FG:FAINT,{w:sure});
     hits.push([y+1+i,y+2+i,()=>popPick(i),x,x+w,'pop'])});
 }
+const where=()=>mgr?scope:'/var/www/'+proj;
 // o campo que troca a pasta do diff
 const SUB=['api','app','web','docs'], rest=()=>{const n=dp.t.split('/').pop();return n?(SUB.find(s=>s.startsWith(n))||n).slice(n.length):''};
 function editPath(){if(!seesDiff())toggle();dp={t:'/var/www/'+proj+'/'};draw()}
@@ -420,7 +434,7 @@ function setPath(s){dpath=s;dp=null;say.textContent='No devtator, o diff passa a
 function drawPath(x0){
   put(x0,1,' '.repeat(cols-x0),FG,{b:BAR});put(x0+1,1,dp.t,FG,{w:1});const x=x0+1+dp.t.length,r=rest();put(x,1,r,MUTED);if(eye)put(x,1,r[0]||' ',BG,{b:ACC});
 }
-const SH={ls:'api  app  cli  config  jobs  mobile  package.json  web',pwd:()=>'/var/www/'+proj,'git status':'10 arquivos mudaram. Veja no diff.','npm test':'38 testes passaram em 2,1 s'};
+const SH={ls:'api  app  cli  config  jobs  mobile  package.json  web',pwd:()=>where(),'git status':'10 arquivos mudaram. Veja no diff.','npm test':'38 testes passaram em 2,1 s'};
 function run(c){
   tl.push(['$',c]);if(c)lastCmd=c;
   if(c==='clear')tl=[];
@@ -439,7 +453,7 @@ function shells(t,x,y,w,h){
   else{shells(t.a,x,y,w,n);shells(t.b,x,y+n+1,w,h-n-1);put(x,y+n,'─'.repeat(w),lit||LINE);const c=x+Math.floor(w/2);put(c-3,y+n,'━'.repeat(6),lit||MUTED);const l=g[y+n]?.[x-1];if(l&&'│┃'.includes(l.c))l.c=l.c==='│'?'├':'┠'}
 }
 function shell(id,x,y,w,h){
-  if(h<1)return;const {tl,tin,busy}=st(id),on=focus==='term'&&id===now,pre=proj+' $ ',L=tl.map(l=>l[0]==='$'?[[pre,BLUE],[l[1],FG]]:[[l[1],l[2]]]),cur=['█',on?(eye?FG:BG):LINE];
+  if(h<1)return;const {tl,tin,busy}=st(id),on=focus==='term'&&id===now,pre=(mgr?scope:proj)+' $ ',L=tl.map(l=>l[0]==='$'?[[pre,BLUE],[l[1],FG]]:[[l[1],l[2]]]),cur=['█',on?(eye?FG:BG):LINE];
   if(on)foc=[x,y,w,h];
   L.push(busy?[cur]:[[pre,BLUE],[tin.slice(-(w-pre.length-4)),FG],cur]);
   L.slice(-h).forEach((l,i)=>{let px=x+1;for(const [t,f] of l){put(px,y+i,t.slice(0,Math.max(0,x+w-1-px)),f);px+=[...t].length}});
@@ -450,7 +464,10 @@ function tterm(){
   else{raise();term=true;focus='term';say.textContent='Digite: ls, git status, npm run dev ou exit. Botão direito ou F6 divide. F5 volta ao Claude.'}
   draw();
 }
-function swap(){if(typing())focus='claude';else if(term||anyBusy()||tl.length||leaves(tree).length>1){raise();term=true;focus='term'}draw()}
+function swap(){
+  if(mgr){const R=['claude',...seesDiff()?['list']:[],...seesTerm()?['term']:[]];focus=R[(R.indexOf(focus)+1)%R.length];if(focus==='list'&&who===null)who=0;return draw()}
+  if(typing())focus='claude';else if(term||anyBusy()||tl.length||leaves(tree).length>1){raise();term=true;focus='term'}draw()
+}
 const wide=()=>cols>=76&&cols-39>=need();
 const cut=()=>!side()?cols:wide()?Math.round(Math.max(38,Math.min(cols-1-need(),cols*split))):0; // coluna da divisão
 // quebra a linha colorida na largura do painel, como o Claude faz
@@ -462,17 +479,17 @@ function edge([x,y,w,h]){
   for(let i=x-1;i<=x+w;i++){on(i,y-1);on(i,y+h)}
 }
 function claude(){
-  const w=cut(),R=rows,m=mid(),me=!typing();
+  const w=cut(),R=rows,m=mid(),me=focus==='claude';
   if(w){
     L1=w;
-    const L=[[['✻ ',ORANGE],['Claude Code',INK,1]],[['  /var/www/'+proj,MUTED]],[],
-    ...talk&&!talk.t.includes('CEP')?(talk.c.length?talk.c.flatMap(([m,t])=>[[[m+' ',m==='>'?MUTED:INK],[t,FG]],[]]):[[['  conversa nova',MUTED]]]):[
+    const L=[[['✻ ',ORANGE],['Claude Code',INK,1]],[['  '+where(),MUTED]],[],
+    ...mgr?(scope==='/var/www'?MTALK():[[['  conversa nova',MUTED]]]):talk&&!talk.t.includes('CEP')?(talk.c.length?talk.c.flatMap(([m,t])=>[[[m+' ',m==='>'?MUTED:INK],[t,FG]],[]]):[[['  conversa nova',MUTED]]]):[
     [['> ',MUTED],['o frete tem que usar a faixa do CEP, no projeto todo',FG]],[],
     [['● ',INK],['Vou ler a API, o site e o app primeiro.',FG]],[],
     [['● ',GREEN],['Read',INK,1],['(api/main.go)',FG]],[['  └ 45 linhas',MUTED]],[],
     [['● ',GREEN],['Update',INK,1],['(api/main.go)',FG]],[['  └ 17 linhas novas, 7 removidas',MUTED]],[],
     [['● ',GREEN],['Bash',INK,1],['(go test ./...)',FG]],[['  └ 38 testes passaram',MUTED]],[],
-    [['● ',INK],['Pronto. A API, o site, o app e o relatório usam a mesma faixa, e um CEP sem entrega mostra erro em vez de cobrar errado.',FG]]]].flatMap(l=>l.length?wrap(l,w-2):[l]);
+    [['● ',INK],['Pronto. A API, o site, o app e o relatório usam a mesma faixa, e um CEP sem entrega mostra erro em vez de cobrar errado.',FG]]]].flatMap(l=>!l.length?[l]:mgr?wrap(l,w-4).map((p,i)=>i?[['  ',FG],...p]:p):wrap(l,w-2));
     const y=rows-6;L.forEach((l,i)=>{let x=1;for(const [t,f,b] of l){put(x,2+i,t,f,{w:b});x+=[...t].length}});
     put(0,y,'─'.repeat(w),LINE);put(1,y+1,'>',FG);const t=inp.slice(-(w-6));put(3,y+1,t,FG);if(eye||!me)put(3+t.length,y+1,'█',me?FG:LINE);put(0,y+2,'─'.repeat(w),LINE);
     usage(2,y+3,w-4);put(2,y+4,'? atalhos',MUTED);
@@ -487,9 +504,83 @@ function claude(){
     hbar(x0,m,cols-x0);shells(tree,x0,m+1,cols-x0,R-m-1)}
   else if(seesTerm())shells(tree,x0,1,cols-x0,rows-1);
   else if(seesDiff()){pr=rows;pane(w)}
-  if(w&&side())edge(typing()&&foc?foc:[0,1,w,rows-1]);
+  if(w&&side())edge(typing()&&foc?foc:focus==='list'?[x0,1,cols-x0,(both()?m:rows)-1]:[0,1,w,rows-1]);
+}
+// ---- o gerente ----
+// as sessões de exemplo. s: o estado, m: há quantos minutos, e: as etapas, d: quantas já foram, x: a próxima
+const ROSTER=[
+ {n:'Login com código por e-mail',p:'painel',s:'pergunta',m:4,o:'Entrar no painel com um código por e-mail, sem senha.',e:['Gerar o código','Enviar por e-mail','Entrar com ele','Reenviar o código'],d:3,x:'Faço agora a tela de reenviar?'},
+ {n:'Frete por CEP',p:'cliente/loja',s:'trabalhando',m:12,o:'Calcular o frete pela faixa do CEP.',e:['Ler a API, o site e o app','Mudar a API','Mudar o site e o app','Testar CEP errado','Atualizar o relatório'],d:3,x:'testar CEP errado',f:'Cupom de desconto'},
+ {n:'Cupom de desconto',p:'cliente/loja',s:'trabalhando',m:2,o:'Aceitar um cupom por compra no carrinho.',e:['Validar o cupom','Somar no carrinho','Mostrar o erro','Testar'],d:1,x:'esperar o frete',f:'Frete por CEP'},
+ {n:'Página do evento no celular',p:'site-evento',s:'terminou',m:20,o:'Mostrar o botão de inscrição no celular.',e:['Achar a causa','Corrigir o rodapé','Testar em três telas'],d:3,x:'nada a fazer'},
+ {n:'Tradução das páginas',p:'site-evento',s:'trabalhando',m:3}];
+const SENT=[
+ {h:'14:32',n:'Cupom de desconto',t:'Espere antes de mexer no carrinho.ts: o frete está mudando a soma dele e termina em alguns minutos. Eu aviso.',y:'duas sessões no mesmo arquivo, e o frete está mais perto do fim'},
+ {h:'14:29',n:'Frete por CEP',t:'Pare depois que os testes passarem e diga o que mudou.',y:'pedido seu'}];
+const MTALK=()=>[
+ [['> ',MUTED],['peça para o frete parar depois dos testes',FG]],[],
+ [['● ',GREEN],['SendMessage',INK,1],['(Frete por CEP)',FG]],[['  └ entregue',MUTED]],[],
+ [['● ',INK],['Avisei. Ele está nos testes e para quando eles passarem.',FG]],[],
+ [['● ',INK],['novidades das sessões',FG]],[],
+ [['● ',GREEN],['SendMessage',INK,1],['(Cupom de desconto)',FG]],[['  └ entregue',MUTED]],[],
+ [['● ',INK],['O frete e o cupom mudaram o carrinho.ts. Pedi ao cupom para esperar, porque o frete está quase no fim.',FG]],[],
+ [['  Só o login espera você: ele pergunta se faz agora a tela de reenviar o código.',FG]]];
+const crew=()=>ROSTER.filter(r=>('/var/www/'+r.p+'/').startsWith(scope+'/')), told=()=>scope==='/var/www'?SENT:[], picks=()=>log?told():crew();
+const open1=()=>other&&(other.talk?other.talk.t:ROSTER[1].n); // a sessão aberta nesta janela
+const ROOM=()=>({term,focus,hsp,diff,split,inp,talk,proj,branch,dpath,tl,tin,busy,OFF,now,tree,zoom});
+function room(r){({term,focus,hsp,diff,split,inp,talk,proj,branch,dpath,tl,tin,busy,OFF,now,tree,zoom}=r);pop=dp=null}
+function enter(dir){ // o gerente da pasta `dir`, com a lista à vista
+  mgr=true;log=false;who=null;scope=dir;
+  room({term:false,focus:'claude',hsp:.5,diff:wide(),split:.6,inp:'',talk:null,proj:'gerente',branch:dir,dpath:'',tl:[],tin:'',busy:0,OFF:{},now:0,tree:0,zoom:false});
+}
+function flip(){ // F7: do projeto para o gerente dele, e de volta
+  if(mgr&&!other)return;
+  const mine=ROOM(), to=other;
+  if(to){room(to);mgr=!mgr}else enter('/var/www');
+  other=mine;who=null;say.textContent=mgr?'F5 leva o teclado para a lista. Shift+F3 mostra as mensagens. F7 volta ao projeto.':'O gerente continua aberto. F7 volta a ele.';draw();
+}
+function visit(){const r=picks()[who];if(r&&r.n===open1())flip();else say.textContent='Essa está em outro terminal. Aqui, só dá para ir até as que estão nesta janela.'}
+function roster(w){
+  const x0=w?w+1:0,x=x0+1,W=Math.min(cols-x0,76)-2,on=focus==='list',room=rows-2,L=[],near=open1();
+  const cutt=(t,n)=>[...t].length>n?[...t].slice(0,Math.max(0,n-1)).join('')+'…':t;
+  const text=(i,c,t,max)=>{const l=wrap([[t,c]],W-2);if(who!==i&&l.length>max){l.length=max;l[max-1]=[[cutt(l[max-1].map(p=>p[0]).join('').trimEnd()+' …',W-2),c]]}l.forEach(p=>L.push([i,[['  ',FG],...p]]))};
+  const row=(i,a,name,b,c)=>{const used=a.reduce((n,p)=>n+[...p[0]].length,0),n=cutt(name,W-used-(b?b.length+2:0));
+    L.push([i,[...a,[n,FG,1],...b?[[' '.repeat(Math.max(1,W-used-[...n].length-b.length)),FG],[b,c]]:[]]])};
+  if(log){
+    L.push([null,[[told().length?told().length+' mensagens do gerente':'nenhuma mensagem ainda',FG,1]]]);
+    told().forEach((m,i)=>{L.push([null,[]]);row(i,[[m.h+' para ',MUTED]],m.n,'entregue',MUTED);text(i,FG,m.t,2);text(i,MUTED,'por quê: '+m.y,1)});
+  }else if(!crew().length){
+    L.push([null,[['nenhuma sessão do Claude aberta aqui',FG,1]]],[null,[]]);
+    wrap([['As que abrirem em '+scope+', em qualquer terminal, aparecem nesta lista.',MUTED]],W).forEach(l=>L.push([null,l]));
+  }else{
+    const R=crew(),asks=r=>r.s==='pergunta',n=f=>R.filter(f).length,sum=[[n(asks),'espera você',YEL],[n(r=>r.s==='trabalhando'),'trabalhando',FG],[n(r=>r.s==='terminou'),'parada',MUTED]].filter(p=>p[0]);
+    let used=0;L.push([null,sum.map(([k,t,c],i)=>[(i?'   ':'')+k+' '+t,c,c===YEL]).filter(p=>(used+=p[0].length)<=W)]);
+    let group=null;
+    R.forEach((r,i)=>{
+      const place=('/var/www/'+r.p).slice(scope.length+1)||r.p,state=r.s+' há '+r.m+' min',beside=W>=44,k=asks(r);
+      if(k)L.push([null,[]]);else if(group!==place){L.push([null,[]],[null,[[place,MUTED]]]);group=place}
+      row(i,[k?['? ',YEL,1]:r.s==='trabalhando'?['▸ ',GREEN,1]:['■ ',MUTED]],r.n,k?place:beside?state:'',MUTED);
+      if(k||!beside)text(i,k?YEL:MUTED,state,1);
+      if(r.e)text(i,FG,r.d+' de '+r.e.length+' etapas, '+(k?'para você: ':r.d<r.e.length?'próxima: ':'')+r.x,2);
+      if(r.f&&R.some(o=>o.n===r.f))text(i,YEL,'! mesmo arquivo que '+r.f+': carrinho.ts',2);
+      if(!r.e)text(i,MUTED,'automática, só leitura',1);
+      if(who!==i)return;
+      if(r.e){text(i,FG,r.o,1);r.e.forEach((e,j)=>text(i,j<r.d?MUTED:FG,(j<r.d?'[x] ':'[ ] ')+e,1));text(i,MUTED,'lido pelo gerente há 2 min',1)}
+      text(i,MUTED,r.n===near?'aberta nesta janela':'aberta em outro terminal',1);
+    });
+  }
+  // a escolhida fica sempre à vista
+  const first=L.findIndex(l=>l[0]!==null&&l[0]===who),end=L.findLastIndex(l=>l[0]!==null&&l[0]===who);
+  ltop=Math.max(0,Math.min(first<0?ltop:first<=2?0:Math.min(first,Math.max(ltop,end+1-room)),L.length-room));
+  L.slice(ltop,ltop+room).forEach(([i,l],j)=>{let X=x;const y=1+j;
+    if(i!==null&&i===who)pick1(x0,y,cols-x0);
+    for(const [t,c,b] of l){put(X,y,t,c,{w:b});X+=[...t].length}
+    hits.push([y,y+1,()=>{focus='list';if(i!==null)who=i;draw()},x0,cols,'row'+i])});
+  const hint=on?'↑↓ escolhe   '+((picks()[who]||{}).n===near?'enter vai até ela   ':'')+'esc volta':'f5 escolhe   shift+f3 '+(log?'sessões':'mensagens');
+  keys(x,rows-1,hint);if(L.length>ltop+room&&hint.length+8<=W)put(x+W-6,rows-1,'↓ mais',MUTED);
 }
 function pane(w){
+  if(mgr)return roster(w);
   const x0=w?w+1:0,x=x0+1,W=cols-x-1,F=load(FILES[file]);FILES.forEach(load);
   const from='/var/www/'+proj+dpath,room=Math.max(4,W-2),lit=hot==='path';put(x,1,(from.length>room?'…'+from.slice(1-room):from),lit?ACC:MUTED);put(x+Math.min(from.length,room)+1,1,'▾',lit?ACC:FAINT);hits.push([1,2,editPath,x,x+Math.min(from.length,room)+2,'path']);
   const cnt=(px,y,a,d)=>{const s='+'+a,t=d?' -'+d:'';put(px-s.length-t.length,y,s,GREEN);put(px-t.length,y,t,RED)};
@@ -521,13 +612,14 @@ function bar(){
   let x=up.length+name.length+2;
   hits.push([0,1,()=>{COR[proj]=(COR[proj]+1)%8;say.textContent='Cor trocada. Ela fica guardada para este projeto.';draw()},0,x,'tag']);
   let end=chip(cols-1,'menu','F2',!!menu,'menu',()=>menu?close():open());
-  end=chip(end,'diff','F3',seesDiff(),'diff',toggle);
+  end=chip(end,mgr?'sessões':'diff','F3',seesDiff(),'diff',toggle);
   const dot=anyBusy()&&!seesTerm();end=chip(end,dot?'● terminal':'terminal','F4',seesTerm(),'term',tterm);if(dot)put(end+2,0,'●',GREEN,{b:hot==='term'?LINE:BAR});
+  if(other)end=chip(end,mgr?'projeto':'gerente','F7',false,'mgr',flip);
   x+=2;if(x+branch.length<end)put(x,0,branch,MUTED,{b:BAR});
 }
 function toggle(){
   if(seesDiff())diff=false;else{raise();diff=true;if(!seesDiff())focus='claude'}
-  say.textContent=diff&&wide()?'Role com a roda do mouse. Para ver lado a lado: F2, options, modo.':'';draw()}
+  if(!diff&&focus==='list')focus='claude';say.textContent=diff&&wide()&&!mgr?'Role com a roda do mouse. Para ver lado a lado: F2, options, modo.':'';draw()}
 // logo grande em blocos, ou o pequeno em terminal estreito. Devolve a linha seguinte
 function logo(x,y){
   const big=cols>=74, art=big?LOGO:word('devtator');
@@ -573,31 +665,37 @@ function lista(){
   put(x,2,'devtator',ACC,{w:1});put(x+10,2,dir,MUTED);
   const s=q.slice(-(w-1));put(x,4,s,ACC,{w:1});if(eye)put(x+s.length,4,'█',ACC);
   if(!q)put(x+1,4,'digite para buscar',MUTED);
-  const H=nh(),y=H?12:6,max=rows-y-4,all=row;
+  const G=head(),H=nh(),Y0=6+2*G,y=H?Y0+6:Y0,max=rows-y-4,all=row-G;
+  if(G){const on=all<0;
+    if(on)pick1(x-2,6,w+4);
+    put(x,6,'gerente',FG,{w:on});put(x+9,6,'acompanha as sessões do Claude abertas aqui'.slice(0,w-13),on?FG:MUTED);put(x+w-2,6,'f7',on?FG:MUTED);
+    hits.push([6,7,()=>{row=0;openRow()}]);
+  }
   if(H){
-    put(x,6,'continuar',MUTED);put(x,11,'pastas',MUTED);
+    put(x,Y0,'continuar',MUTED);put(x,Y0+5,'pastas',MUTED);
     const tw=w>=60?33:w-12;
-    HIST.slice(0,H).forEach((e,i)=>{const on=i===all,Y=7+i;
+    HIST.slice(0,H).forEach((e,i)=>{const on=i===all,Y=Y0+1+i;
       if(on)pick1(x-2,Y,w+4);
       put(x,Y,e.t.length>tw?e.t.slice(0,tw-1)+'…':e.t,FG,{w:on});
       if(w>=60)put(x+tw+2,Y,e.p.slice(0,17),on?FG:MUTED);put(x+w-e.a.length,Y,e.a,on?FG:MUTED);
-      hits.push([Y,Y+1,()=>{row=i;openRow()}]);
+      hits.push([Y,Y+1,()=>{row=i+G;openRow()}]);
     });
   }
-  row=Math.max(0,Math.min(all-H,L.length-1));const inH=all<H;
+  row=Math.max(0,Math.min(all-H,L.length-1));const inH=all<H&&all>=0;
   if(!L.length)put(x,y,'nada com esse nome por aqui',MUTED);
   const off=Math.max(0,Math.min(row-Math.floor(max/2),L.length-max));
   L.slice(off,off+max).forEach((e,j)=>{
-    const i=j+off,on=!inH&&i===row,cut=e.p.lastIndexOf('/')+1;
+    const i=j+off,on=all>=H&&i===row,cut=e.p.lastIndexOf('/')+1;
     if(on)pick1(x-2,y+j,w+4);
     [...e.p].forEach((ch,n)=>{const m=e.pos.includes(n);put(x+n,y+j,ch,m?ACC:n<cut?MUTED:FG,{w:on&&n>=cut||m,u:m})});
     put(x+w-14,y+j,e.b.slice(0,14),on?FG:MUTED);
-    hits.push([y+j,y+j+1,()=>{row=i+nh();openRow()}]);
+    hits.push([y+j,y+j+1,()=>{row=i+G+nh();openRow()}]);
   });
   const more=L.length-off-max;if(more>0)put(x,y+max,'mais '+more,MUTED);
-  row=all;keys(x,rows-2,inH?'enter continua a conversa   ↓ pastas   esc menu':q?'enter abre no claude   → entra   esc limpa':cwd?'enter abre no claude   → entra   ← volta   esc menu':'enter abre no claude   → entra   esc menu');
+  row=all+G;keys(x,rows-2,all<0?'enter abre o gerente   ↓ '+(H?'conversas':'pastas')+'   esc menu':inH?'enter continua a conversa   ↓ pastas   esc menu':q?'enter abre no claude   → entra   esc limpa':cwd?'enter abre no claude   → entra   ← volta   esc menu':'enter abre no claude   → entra   esc menu');
 }
-function openRow(){const H=nh();if(row<H){talk=HIST.splice(row,1)[0];proj=talk.p;branch=talk.b;go('claude');say.textContent='Voltou para a mesma conversa.';return}
+function openRow(){const H=nh()+head();other=null;mgr=false;if(row<head()){enter('/var/www'+(cwd?'/'+cwd:''));go('claude');say.textContent='F5 leva o teclado para a lista. Shift+F3 mostra as mensagens.';return}
+  if(row<H){talk=HIST.splice(row-head(),1)[0];proj=talk.p;branch=talk.b;go('claude');say.textContent='Voltou para a mesma conversa.';return}
   const e=found()[row-H];if(!e)return;talk={t:'Conversa nova',p:(cwd?cwd+'/':'')+e.p,b:e.b,c:[]};proj=(cwd?cwd+'/':'')+e.p;branch=e.b;go('claude')}
 
 function fim(){
@@ -614,8 +712,8 @@ function drawMenu(){
     blank(ix-3,y,n+6,4);w.forEach((l,r)=>put(ix,y+r,on?l:thin(l),on?ACC:MUTED));
     if(on){put(ix-3,y+1,'›',ACC,{w:1})}
     hits.push([y,y+3,()=>pick(i)]);y+=4});
-  const h='↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
-  blank(hx-2,y,h.length+4,1);put(hx,y,h,MUTED);
+  const h=sure?'! enter de novo fecha as 2 sessões':'↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
+  blank(hx-2,y,h.length+4,1);put(hx,y,h,sure?YEL:MUTED,{w:sure});
 }
 const MINI=()=>load({n:'a.ts',s:'-return peso * 1.2\n+return peso * faixa'});
 const NOMES=Object.keys(T);
@@ -624,25 +722,28 @@ const OPT=[
  {n:'luz',v:['escura','clara'],get:()=>+LUZ,set:i=>theme(TM,i),h:()=>'Versão do tema: automática, escura ou clara. A automática só no devtator.'},
  {n:'modo',v:['em sequência','lateral'],get:()=>+lat,set:i=>{lat=!!i},h:()=>'Antigo em cima e novo embaixo, ou um ao lado do outro.'},
  {n:'destaque',v:['linha e trecho','só a linha'],get:()=>+!word1,set:i=>{word1=!i},h:()=>'Deixa mais forte o pedaço exato que mudou na linha.'},
- {n:'cores do código',v:['ligadas','desligadas'],get:()=>+!color,set:i=>{color=!i},h:()=>'Pinta o código do diff conforme a linguagem.'}];
+ {n:'cores do código',v:['ligadas','desligadas'],get:()=>+!color,set:i=>{color=!i},h:()=>'Pinta o código do diff conforme a linguagem.'},
+ {n:'modelo',v:['opus','sonnet','haiku','fable'],get:()=>model,set:i=>{model=i},h:()=>'Modelo do gerente de sessões.',l:['Um apelido, como opus, ou o nome completo do modelo.']},
+ {n:'permissão',v:['pede','não pede'],get:()=>+!ask,set:i=>{ask=!i},h:()=>'Se o gerente manda mensagens sem pedir o seu ok antes.',l:['Deixe como nas suas sessões: o Claude segura mensagens','entre uma que pede permissão e outra que não pede.']}];
 function options(){
-  const w=Math.min(62,cols-2),x=cen(w),o=i=>[OPT[i].n,'‹ '+OPT[i].v[OPT[i].get()]+' ›',i],R=[['geral'],['pasta base','/var/www'],['pastas ocultas','‹ não mostra ›'],['harness','‹ Claude Code ›'],['permissão','‹ pede ›'],['comando','claude'],[],['aparência'],o(0),o(1),['cantos','‹ retos ›'],[],['diff'],o(2),o(3),o(4)];
+  const w=Math.min(62,cols-2),x=cen(w),o=i=>[OPT[i].n,'‹ '+OPT[i].v[OPT[i].get()]+' ›',i],R=[['geral'],['pasta base','/var/www'],['pastas ocultas','‹ não mostra ›'],['harness','‹ Claude Code ›'],['permissão','‹ pede ›'],['comando','claude'],[],['aparência'],o(0),o(1),['cantos','‹ retos ›'],[],['diff'],o(2),o(3),o(4),[],['gerente'],o(5),o(6),['outras contas','nenhuma']];
   const h=R.length+6,y=Math.floor((rows-h-1)/2);box(x,y,w,h,'options');
   R.forEach(([a,b,n],i)=>{if(!a)return;const on=n===osel;if(on)pick1(x+1,y+1+i,w-2);
     put(x+(b?3:2),y+1+i,a,b?FG:MUTED);if(b)put(x+21,y+1+i,b.slice(0,w-23),on?ACC:FG,{w:on});
     if(n===0)[ACC,RED,YEL,GREEN,BLUE,HUE[2]].forEach((c,j)=>put(x+w-15+j*2,y+1+i,'██',c));
     if(n!==undefined)hits.push([y+1+i,y+2+i,()=>{osel=n;turn()},x,x+w])});
   const d=y+1+R.length;put(x,d,'├'+'─'.repeat(w-2)+'┤',LINE);put(x+2,d+1,OPT[osel].h().slice(0,w-4),FG);
-  const V=build(MINI(),w-4,{lat,word:word1,color});V.slice(0,2).forEach((l,i)=>cells(x+2,d+2+i,l.l));
-  if(V.length<2)put(x+2,d+3,' '.repeat(w-4));
+  if(OPT[osel].l)OPT[osel].l.forEach((l,i)=>put(x+2,d+2+i,l.slice(0,w-4),MUTED));
+  else{const V=build(MINI(),w-4,{lat,word:word1,color});V.slice(0,2).forEach((l,i)=>cells(x+2,d+2+i,l.l));if(V.length<2)put(x+2,d+3,' '.repeat(w-4))}
   blank(x,y+h,w,1);put(x+2,y+h,'↑↓ escolher   ←→ mudar   esc voltar',MUTED);
 }
 function turn(d=1){const o=OPT[osel],n=o.v.length;o.set((o.get()+d+n)%n);draw()}
 function help(){
-  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado entre os dois'],['shift+f3','escolhe a pasta do diff'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
-  const y=Math.floor((rows-23)/2);box(x,y,w,22,'help');
+  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado entre os dois'],['f7','vai para o gerente de sessões, e volta'],['shift+f3','escolhe a pasta do diff'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
+  if(mgr)[[6,'dentro do gerente'],[8,'f3','mostra a lista de sessões ao lado'],[9,'f4','mostra o terminal na pasta dele'],[10,'f5','leva o teclado à lista e ao terminal'],[11,'f7','volta para o projeto'],[12,'shift+f3','mostra as mensagens que ele mandou']].forEach(([i,...r])=>R[i]=r);
+  const y=Math.floor((rows-24)/2);box(x,y,w,23,'help');
   R.forEach(([a,b],i)=>{if(!a)return;put(x+(b?3:2),y+1+i,a,b?ACC:MUTED,{w:!!b});if(b)put(x+14,y+1+i,b.slice(0,w-16),FG)});
-  put(x+2,y+22,'esc volta ao menu',MUTED);
+  put(x+2,y+23,'esc volta ao menu',MUTED);
 }
 
 const px=v=>{const r=devicePixelRatio||1;return Math.round(v*r)/r}; // borda no pixel: blocos vizinhos sem emenda
@@ -679,7 +780,7 @@ function draw(){
   g.forEach((r,y)=>r.forEach((q,x)=>{if(q.b){const a=px(x*cw);cx.fillStyle=q.b;cx.fillRect(a,y*ch,px(x*cw+cw)-a,ch)}}));
   g.forEach((r,y)=>r.forEach((q,x)=>{glyph2(q,x,y);if(q.u){cx.fillStyle=q.f;cx.fillRect(x*cw,y*ch+ch-2,cw+.4,1)}}));
   title.textContent={inicio:'devtator',claude:proj.split('/').pop()+' · devtator',lista:'devtator',fim:'/bin/bash'}[scene];
-  for(const s of['inicio','lista','claude'])document.getElementById('s-'+s).setAttribute('aria-pressed',scene===s);
+  for(const s of['inicio','lista','claude','gerente'])document.getElementById('s-'+s).setAttribute('aria-pressed',scene==='claude'?s===(mgr?'gerente':'claude'):scene===s);
 }
 function size(){
   const w=win.clientWidth;fs=w<520?11.5:14.67;cx.font=`400 ${fs}px "DejaVu Mono","DejaVu Sans Mono",monospace`;
@@ -687,10 +788,11 @@ function size(){
   const r=devicePixelRatio||1;cv.width=cols*cw*r;cv.height=rows*ch*r;cv.style.width=cols*cw+'px';cv.style.height=rows*ch+'px';
   cx.setTransform(r,0,0,r,0,0);draw();
 }
-function open(){pop=dp=null;menu='menu';sel=0;say.textContent='';k=1;draw()}
+function open(){pop=dp=null;menu='menu';sel=0;sure=false;say.textContent='';k=1;draw()}
 function close(){menu=null;k=0;draw()}
 function pick(i){sel=i;if(i===0)menu='options';if(i===1)menu='help';
-  if(i===2){if(talk&&(talk.c.length)){talk.a='agora';HIST.unshift(talk)}talk=null;menu=null;k=0;term=false;focus='claude';wipe();dpath='';scene='fim';say.textContent='O Claude e o devtator fecharam. Qualquer tecla recomeça.'}draw()}
+  if(i===2&&other&&!sure){sure=true;return draw()}
+  if(i===2){if(mgr&&other)flip();mgr=false;other=null;if(talk&&(talk.c.length)){talk.a='agora';HIST.unshift(talk)}talk=null;menu=null;k=0;term=false;focus='claude';wipe();dpath='';scene='fim';say.textContent='Tudo fechou. Qualquer tecla recomeça.'}draw()}
 function key(n){
   if(scene==='fim'){go('lista');return}
   if(menu==='options'){
@@ -699,7 +801,7 @@ function key(n){
   if(menu==='options'||menu==='help'){if(n==='Escape'||n==='F2'){menu='menu';draw()}return}
   if(menu){
     if(n==='Escape'||n==='F2')return close();
-    if(n==='ArrowDown'||n==='ArrowUp'){sel=(sel+(n==='ArrowDown'?1:2))%3;return draw()}
+    if(n==='ArrowDown'||n==='ArrowUp'){sel=(sel+(n==='ArrowDown'?1:2))%3;sure=false;return draw()}
     if(n==='Enter')pick(sel);return}
   if(n==='F2'&&scene!=='inicio')return open();
   if(scene==='inicio'){
@@ -713,13 +815,14 @@ function key(n){
     eye=true;return draw();
   }
   if(scene==='lista'){
-    const L=[...Array(nh()),...found()];
-    if(n==='Escape'){if(!q)return open();q='';row=0}
+    const L=[...Array(head()+nh()),...found()];
+    if(n==='Escape'){if(!q)return open();q='';row=head()}
+    else if(n==='F7'){q='';row=0;return openRow()}
     else if(n==='ArrowDown'||n==='ArrowUp')row=L.length?(row+(n==='ArrowDown'?1:L.length-1))%L.length:0;
     else if(n==='Enter')return openRow();
-    else if(n==='ArrowRight'||n==='/'){const e=L[row];if(e&&e.sub){cwd=e.p;q='';row=0}}
-    else if(n==='ArrowLeft'||n==='Backspace'&&!q){if(cwd){row=TREE.findIndex(t=>t[0]===cwd);cwd=null;q='';row+=nh()}}
-    else if(n==='Backspace'){q=q.slice(0,-1);row=0}
+    else if(n==='ArrowRight'||n==='/'){const e=L[row];if(e&&e.sub){cwd=e.p;q='';row=head()}}
+    else if(n==='ArrowLeft'||n==='Backspace'&&!q){if(cwd){row=TREE.findIndex(t=>t[0]===cwd);cwd=null;q='';row+=head()+nh()}}
+    else if(n==='Backspace'){q=q.slice(0,-1);row=head()}
     else if(n.length===1&&q.length<40){q+=n;row=0}
     eye=true;return draw();
   }
@@ -735,6 +838,13 @@ function key(n){
     else if(n==='Backspace')dp.t=dp.t.slice(0,-1);
     else if(n.length===1)dp.t+=n;
     eye=true;return draw()}
+  if(n==='F7')return flip();
+  if(mgr&&n==='S-F3'){if(!seesDiff())toggle();log=!log;who=null;return draw()}
+  if(mgr&&focus==='list'&&!NAV.slice(0,4).includes(n)&&n!=='S-F5'){
+    if(n==='ArrowDown'||n==='ArrowUp'){who=who===null?0:Math.max(0,Math.min(picks().length-1,who+(n==='ArrowDown'?1:-1)));return draw()}
+    if(n==='Enter'){visit();return draw()}
+    focus='claude';if(n==='Escape'){who=null;return draw()} // outra tecla já é dele
+  }
   if(n==='S-F3')return editPath();
   if(n==='S-F5'){if(typing()){const L=leaves(tree);use(L[(L.indexOf(now)+1)%L.length]);draw()}else swap();return}
   if(n==='F6'&&typing()){const h=hits.find(h=>h[5]==='area'&&h[3]>0);return popup((h?h[3]:0)+4,Math.min(rows-9,(h?h[0]:1)+2))}
@@ -755,15 +865,15 @@ function key(n){
   if(n.length===1){inp+=n;eye=true;return draw()}
   if(n==='Escape'){stopped=true;say.textContent='Este Esc foi para o Claude. Para o menu, use F2 ou o botão.';draw()}
 }
-function go(s){scene=s;menu=null;k=0;stopped=false;if(s==='lista'){q='';cwd=null;row=0}if(s==='inicio')field=0;say.textContent='';draw()}
-const NAV=['F2','F3','F4','F5','F6','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
+function go(s){scene=s;menu=null;k=0;stopped=false;if(s==='lista'){if(mgr){if(other)flip();else room({...ROOM(),term:false,diff:false,split:.5,focus:'claude',talk:null,proj:'cliente/loja',branch:'main'})}mgr=false;other=null;q='';cwd=null;row=head()}if(s==='inicio')field=0;say.textContent='';draw()}
+const NAV=['F2','F3','F4','F5','F6','F7','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
 cv.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key==='c'&&scene==='claude'&&!menu&&typing()){e.preventDefault();return key('^C')}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const tab=e.key==='Tab'&&!e.shiftKey&&!menu&&(dp?rest():scene==='inicio'&&field===0&&ghost()); // só prende o Tab quando há o que completar
   if(NAV.includes(e.key)||e.key.length===1||tab){e.preventDefault();key(e.shiftKey&&(e.key==='F3'||e.key==='F5')?'S-'+e.key:e.key)}
 });
-addEventListener('keydown',e=>{if(e.target!==cv&&(/^F[23456]$/.test(e.key)&&(e.key<'F4'||scene==='claude')||e.key==='Escape'||(menu&&e.key.startsWith('Arrow')))){e.preventDefault();cv.focus({preventScroll:true});key(e.shiftKey&&(e.key==='F3'||e.key==='F5')?'S-'+e.key:e.key)}});
+addEventListener('keydown',e=>{if(e.target!==cv&&(/^F[234567]$/.test(e.key)&&(e.key<'F4'||scene==='claude')||e.key==='Escape'||(menu&&e.key.startsWith('Arrow')))){e.preventDefault();cv.focus({preventScroll:true});key(e.shiftKey&&(e.key==='F3'||e.key==='F5')?'S-'+e.key:e.key)}});
 const at=e=>({x:Math.floor(e.offsetX/cw),y:Math.floor(e.offsetY/ch),fx:e.offsetX/cw});
 const hit=p=>hits.find(h=>p.y>=h[0]&&p.y<h[1]&&(h[3]===undefined||p.x>=h[3]&&p.x<h[4]));
 const inC=()=>!menu&&!pop&&!dp&&scene==='claude';
@@ -789,9 +899,9 @@ cv.addEventListener('pointermove',e=>{
 });
 for(const t of['pointerup','pointercancel'])cv.addEventListener(t,()=>{if(drag){drag=false;draw()}});
 cv.addEventListener('pointerleave',()=>{if(hot&&!drag){hot=null;draw()}});
-cv.addEventListener('dblclick',e=>{const p=at(e);if(onH(p)){hsp=.5;say.textContent='';draw()}else if(onSep(p)){split=.5;draw()}else if(onIn(p)){onIn(p).t.at=.5;draw()}});
-cv.addEventListener('click',e=>{cv.focus({preventScroll:true});if(moved){moved=false;return}if(scene==='fim')return go('lista');const h=hit(at(e));if(h)h[2]();else if(pop||dp){pop=dp=null;draw()}});
-cv.addEventListener('wheel',e=>{const p=at(e);if(menu||scene!=='claude'||!seesDiff()||p.x<cut()||p.y<1||p.y>=pr)return;e.preventDefault();const d=e.deltaY>0?1:-1;if(p.y<4+Math.max(3,pr>>2))ltop+=d;else top=Math.max(0,top+3*d);draw()},{passive:false});
+cv.addEventListener('dblclick',e=>{const p=at(e);if(mgr&&focus==='list'&&seesDiff()&&p.x>cut()&&p.y<pr)return visit();if(onH(p)){hsp=.5;say.textContent='';draw()}else if(onSep(p)){split=.5;draw()}else if(onIn(p)){onIn(p).t.at=.5;draw()}});
+cv.addEventListener('click',e=>{cv.focus({preventScroll:true});if(moved){moved=false;return}if(scene==='fim')return go('lista');const h=hit(at(e));if(e.detail===2&&/^row/.test(h?.[5]))return;if(h)h[2]();else if(pop||dp){pop=dp=null;draw()}});
+cv.addEventListener('wheel',e=>{const p=at(e);if(menu||scene!=='claude'||!seesDiff()||p.x<cut()||p.y<1||p.y>=pr)return;e.preventDefault();const d=e.deltaY>0?1:-1;if(mgr){who=null;ltop+=3*d}else if(p.y<4+Math.max(3,pr>>2))ltop+=d;else top=Math.max(0,top+3*d);draw()},{passive:false});
 const on=(id,f)=>document.getElementById(id).addEventListener('click',()=>{f();cv.focus({preventScroll:true})});
 // a página inteira veste o tema escolhido
 function theme(n,l){setTheme(n,l);const R=document.documentElement,V={bg:mixc(BG,l?'#000000':'#ffffff',.045),term:BG,ink:FG,soft:MUTED,rule:LINE,acc:ACC,on:BG,top:BAR};
@@ -800,7 +910,8 @@ function theme(n,l){setTheme(n,l);const R=document.documentElement,V={bg:mixc(BG
   for(const b of document.querySelectorAll('[data-l]'))b.setAttribute('aria-pressed',+b.dataset.l===+l);
   document.getElementById('about').textContent=T[n].d}
 for(const b of document.querySelectorAll('[data-t],[data-l]'))b.addEventListener('click',()=>{theme(b.dataset.t||TM,b.dataset.l?+b.dataset.l:LUZ);draw()});
-for(const s of['inicio','lista','claude'])on('s-'+s,()=>{if(s==='claude'){talk=null;proj='cliente/loja';branch='main'}go(s)});
+for(const s of['inicio','lista','claude'])on('s-'+s,()=>{if(s==='claude'){if(mgr&&other)flip();else if(mgr)go('lista');talk=null;proj='cliente/loja';branch='main'}go(s)});
+on('s-gerente',()=>{if(scene!=='claude'||menu)go('claude');if(!mgr)flip()});
 on('k-f2',()=>{if(scene==='inicio'||scene==='fim')go('lista');key('F2')});
 on('k-f3',()=>{if(scene!=='claude'||menu)go('claude');toggle()});
 on('k-hi',()=>{if(scene!=='claude'||menu)go('claude');hi=!hi;document.getElementById('k-hi').setAttribute('aria-pressed',hi);draw()});

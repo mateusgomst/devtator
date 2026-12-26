@@ -30,4 +30,5 @@ shot busca 28 "go('lista')" &
 shot sessao 38 "go('claude');toggle();tterm();run('git status');splitT(1);run('npm run dev');tl.push(['','GET /frete 200 em 9 ms',MUTED]);focus='claude';hsp=.7;top=12" &
 shot claro 30 "theme('brasa',1);go('claude');toggle();tterm();run('git status');hsp=.6;top=12" &
 shot dividir 28 "go('claude');tterm();run('git status');splitT(1);run('npm run dev');tl.push(['','GET /frete 200 em 9 ms',MUTED]);splitT(0);key('F6')" &
+shot gerente 33 "go('claude');flip();key('F5');key('ArrowDown')" &
 wait

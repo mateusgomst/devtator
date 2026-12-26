@@ -44,12 +44,13 @@ Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desi
 
 ## Recursos
 
-- **Rápido e leve:** abre em milissegundos e usa cerca de 4 MB de memória, fora a IA. É um binário só, de menos de 2 MB.
+- **Rápido e leve:** abre em milissegundos e usa cerca de 5 MB de memória, fora a IA. É um binário só, de menos de 3 MB.
 - **Busca:** digite parte do nome e abra o projeto, mesmo que ele esteja dentro de outras pastas.
 - **Conversas recentes:** volte para uma conversa do Claude Code com um `Enter`.
 - **Git diff ao lado:** veja o que a IA mudou, com o código colorido e o trecho exato em destaque.
 - **Terminais divididos:** o seu shell na pasta do projeto, quantos precisar.
 - **Uso do Claude à vista:** o contexto da conversa e os limites do plano, com a hora em que zeram.
+- **[Gerente de sessões](docs/guia.md#gerente-de-sessões):** com várias conversas do Claude Code abertas, veja o que cada uma faz, quanto falta e qual espera por você.
 - **Temas:** seis, em versão escura e clara, que pintam a tela inteira.
 
 | Busca | Terminais divididos |
@@ -66,6 +67,7 @@ Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desi
 | `F4` | Terminal |
 | `F5` | Troca o teclado entre a IA e o terminal |
 | `F6` | Divide, copia, cola, amplia e fecha o terminal |
+| `F7` | Gerente de sessões |
 
 O mouse também funciona. A lista completa e as opções estão no [guia](docs/guia.md#teclas).
 

@@ -1,6 +1,6 @@
 # Guia do devtator
 
-[Instalar](#instalar) · [Teclas](#teclas) · [Configurar](#configurar) · [Compilar do código](#compilar-do-código) · [Contribuir](#contribuir)
+[Instalar](#instalar) · [Teclas](#teclas) · [Gerente de sessões](#gerente-de-sessões) · [Configurar](#configurar) · [Compilar do código](#compilar-do-código) · [Contribuir](#contribuir)
 
 ## Instalar
 
@@ -55,6 +55,7 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 |---|---|
 | Digitar | Filtra as pastas |
 | `Enter` | Abre o projeto ou continua a conversa |
+| `F7` | Abre o gerente da pasta mostrada |
 | `→` `←` | Entra na pasta e volta |
 | `Esc` | Limpa a busca ou abre o menu |
 
@@ -64,6 +65,7 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 | `F3` | Git diff |
 | `F4` | Terminal |
 | `F5` | Troca o teclado entre a IA e o terminal |
+| `F7` | Vai para o gerente e volta |
 | `Shift+F3` | Escolhe a pasta do diff |
 | `Ctrl+C` no diff | Copia a seleção. Setas e `PgDn` rolam |
 | `Ctrl+Backspace` | Apaga a palavra inteira, na IA e no terminal |
@@ -74,9 +76,29 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 | Botão direito ou `F6` | Copiar, colar, dividir, ampliar e fechar |
 | `Shift+F5` | Próximo terminal |
 
+| No gerente | |
+|---|---|
+| `F3` | Lista de sessões |
+| `F5` | Leva o teclado para a lista. `↑` `↓` escolhe, `Enter` vai até a sessão se ela está nesta janela |
+| `Shift+F3` | Mensagens que ele mandou, com o motivo |
+| `F7` | Volta para o projeto |
+
 Com o mouse, clique nos botões, role o diff e arraste as divisões. Arrastar no código do diff também seleciona.
 
 Numa pasta sem git, o diff abre o repositório de dentro que mudou por último. Um clique no caminho escolhe outro: digite o começo do nome e `Tab` completa.
+
+## Gerente de sessões
+
+![Gerente: a conversa com ele à esquerda e as sessões abertas à direita, com estado, etapas e próxima ação](img/gerente.png)
+
+Com várias sessões do Claude Code abertas, o gerente é uma sessão a mais, que acompanha as outras. Abra pela linha `gerente` da busca ou com `F7`. A lista ao lado mostra o estado de cada uma, em qualquer terminal, com o objetivo, as etapas e a próxima ação. As que esperam por você ficam em cima.
+
+- **Peça a ele:** "peça para a loja parar depois dos testes", "avise a API que o contrato mudou", "o que falta no painel?".
+- **Sozinho,** ele lembra o objetivo de cada sessão, leva informação de uma a outra e decide quem segue quando duas mexem no mesmo arquivo.
+- **Pergunta antes** de mudar um objetivo, descartar trabalho, mandar fazer commit ou push, ou gastar. Não edita os seus projetos nem encerra sessões.
+- **Vale para a pasta** em que você abriu e tudo o que está dentro dela. Cada sessão tem um gerente só.
+
+Ele usa o seu plano do Claude quando algo acontece nas sessões e, se alguma estiver trabalhando, a cada 15 minutos. Funciona só com o Claude Code (testado na versão 2.1.358).
 
 ## Configurar
 
@@ -84,6 +106,7 @@ Tudo muda em `F2` → `options` e é salvo na hora em `~/.config/devtator/config
 
 - **Pastas ocultas:** não aparecem na lista nem na busca. Se precisar delas, ligue em `options`.
 - **Permissão:** a IA pede permissão antes de agir. Em `options` você pode abrir sem pedir, por sua conta: assim ela muda arquivos e roda comandos sozinha.
+- **Gerente:** o modelo dele (`opus`), se ele pede o seu ok a cada mensagem e outras pastas de configuração do Claude, para quem usa mais de uma conta. Se as suas sessões abrem sem pedir permissão, deixe o gerente igual: entre uma que pede e outra que não pede, o Claude segura a mensagem até você aprovar.
 - **Outra IA:** escreva o comando dela em `comando`. Se o caminho do programa tiver espaços, ponha entre aspas.
 - **Temas:** são 6. A `luz` automática segue o fundo do seu terminal. O tema `terminal` usa as cores dele, inclusive com fundo transparente. Para criar o seu, copie um de [`themes/`](../themes) para `~/.config/devtator/themes/` e mude as 10 cores.
 
