@@ -83,7 +83,7 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 
 ## O que ele faz
 
-- **Acha o projeto na hora.** Digite parte do nome: a busca olha até 3 níveis de pastas.
+- **Acha o projeto na hora.** Digite parte do nome: a busca olha até 10 níveis de pastas.
 - **Continua de onde você parou.** As últimas conversas do Claude Code ficam no topo da lista.
 - **Mostra o que a IA mudou.** O git diff fica ao lado, com o código colorido e o trecho exato em destaque.
 - **Mostra quanto você já usou.** O contexto da conversa e os limites do plano do Claude Code, com o tempo que falta para zerar.
@@ -142,6 +142,7 @@ O mouse também funciona: clique nos botões, role o diff e arraste as divisões
 
 Tudo muda em `F2` → `options` e é salvo na hora em `~/.config/devtator/config.toml`, um arquivo comentado que você também pode editar à mão. No Windows, escreva os caminhos com `/` (`C:/Users/voce`) e salve em UTF-8.
 
+- **Pastas ocultas:** não aparecem na lista nem na busca. Se precisar delas, ligue em `options`.
 - **Permissão:** a IA pede permissão antes de agir. Em `options` você pode abrir sem pedir, por sua conta: assim ela muda arquivos e roda comandos sozinha.
 - **Outro harness:** escreva o seu em `comando`. Se o caminho do programa tiver espaços, ponha entre aspas.
 - **Temas:** são 7, entre claros e escuros. Para criar o seu, copie um de [`themes/`](themes) para `~/.config/devtator/themes/` e mude as cores.

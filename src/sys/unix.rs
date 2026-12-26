@@ -437,6 +437,9 @@ pub fn usual(path: PathBuf) -> PathBuf {
     path
 }
 
+/// Pastas da raiz do disco que são do sistema: ninguém guarda projeto nelas, e são enormes.
+pub const SYSTEM_DIRS: [&str; 8] = ["boot", "dev", "etc", "proc", "run", "sys", "tmp", "usr"];
+
 /// Pasta que o sistema esconde, além das que começam com `.`. None = nem deve aparecer.
 pub fn hidden(_: &std::fs::DirEntry) -> Option<bool> {
     Some(false)

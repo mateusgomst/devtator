@@ -143,7 +143,7 @@ pub fn suggestions(input: &TextInput) -> Vec<(String, Vec<usize>)> {
     let parent: String = c[..start].iter().collect();
     let typed: String = c[start..input.cursor].iter().collect();
     let mut hits: Vec<(usize, String, Vec<usize>)> =
-        config::list_subdirs(&config::expand_home(&parent))
+        config::list_subdirs(&config::expand_home(&parent), true)
             .into_iter()
             .filter_map(|name| fuzzy(&typed, &name).map(|(score, pos)| (score, name, pos)))
             .collect();

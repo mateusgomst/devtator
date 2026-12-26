@@ -694,6 +694,9 @@ pub fn usual(path: PathBuf) -> PathBuf {
     }
 }
 
+/// Pastas da raiz do disco que são do sistema: ninguém guarda projeto nelas, e são enormes.
+pub const SYSTEM_DIRS: [&str; 4] = ["Program Files", "Program Files (x86)", "ProgramData", "Windows"];
+
 /// Pasta que o Windows esconde. None = nem o Explorer mostra: a lixeira e os atalhos antigos, como
 /// `Configurações Locais`, que só devolvem erro.
 pub fn hidden(entry: &DirEntry) -> Option<bool> {

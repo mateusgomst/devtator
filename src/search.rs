@@ -1,6 +1,6 @@
 //! Tela de busca: o nome e a pasta atual, o campo, as últimas conversas e a lista de pastas.
 
-use std::path::PathBuf;
+use std::path::{MAIN_SEPARATOR_STR, PathBuf};
 use std::time::SystemTime;
 
 use ratatui::buffer::Buffer;
@@ -39,6 +39,8 @@ fn entries(paths: Vec<String>) -> Vec<Entry> {
 pub struct Search {
     base: PathBuf,
     cwd: PathBuf,
+    /// Mostra as pastas ocultas?
+    hidden: bool,
     /// Subpastas diretas: a lista sem filtro.
     entries: Vec<Entry>,
     /// Subpastas em vários níveis: a lista com filtro. Lida uma vez, na primeira letra.
@@ -93,13 +95,14 @@ pub fn harness_name(cmd: &str) -> String {
 }
 
 impl Search {
-    pub fn new(base: PathBuf, harness: &str) -> Self {
+    pub fn new(base: PathBuf, harness: &str, hidden: bool) -> Self {
         let mut search = Self {
             talks: talks::last(harness, &base),
             talk: None,
             areas: Areas { room: true, x: 0, right: 0, talks: 0, list: 0, rows: 0 },
             cwd: base.clone(),
             base,
+            hidden,
             entries: Vec::new(),
             deep: None,
             query: String::new(),
@@ -112,20 +115,20 @@ impl Search {
     }
 
     /// Recarrega a pasta atual com as opções novas (depois das opções).
-    pub fn reload(&mut self, base: PathBuf, harness: &str) {
+    pub fn reload(&mut self, base: PathBuf, harness: &str, hidden: bool) {
         let row = self.selected.filter(|_| self.talk.is_none());
         let keep = row.map(|row| self.list()[self.filtered[row].0].path.clone());
         self.talks = talks::last(harness, &base);
         if base != self.base {
             self.cwd = base.clone(); // pasta base mudou: recomeça nela
         }
-        self.base = base;
+        (self.base, self.hidden) = (base, hidden);
         self.load(keep.as_deref());
     }
 
     /// Lê as subpastas de `cwd` em ordem alfabética e limpa o filtro.
     fn load(&mut self, select: Option<&str>) {
-        self.entries = entries(config::list_subdirs(&self.cwd));
+        self.entries = entries(config::list_subdirs(&self.cwd, self.hidden));
         self.deep = None;
         self.query.clear();
         self.refilter();
@@ -152,18 +155,23 @@ impl Search {
 
     fn refilter(&mut self) {
         if !self.query.is_empty() && self.deep.is_none() {
-            self.deep = Some(entries(config::find_subdirs(&self.cwd)));
+            self.deep = Some(entries(config::find_subdirs(&self.cwd, self.hidden)));
         }
         let mut hits = self.matches(true);
         if hits.is_empty() {
             hits = self.matches(false);
         }
-        // estável: no empate, o nome exato vem antes; depois as mais rasas, em ordem alfabética
+        // acima da pasta base: o caminho até ela
+        let base = self.base.strip_prefix(&self.cwd).map_or(String::new(), |base| {
+            base.to_string_lossy().replace(MAIN_SEPARATOR_STR, "/") + "/"
+        });
+        // estável: no empate, o nome exato vem antes; depois o que está na pasta base, e as mais rasas, em
+        // ordem alfabética
         let exact = |i: usize| {
             let path = &self.list()[i].path;
             path[path.rfind('/').map_or(0, |b| b + 1)..].chars().count() == self.query.chars().count()
         };
-        hits.sort_by_key(|h| (h.0, !exact(h.1)));
+        hits.sort_by_key(|h| (h.0, !exact(h.1), !self.list()[h.1].path.starts_with(&base)));
         self.filtered = hits.into_iter().map(|(_, i, pos)| (i, pos)).collect();
         self.selected = if self.filtered.is_empty() { None } else { Some(0) };
         self.offset = 0;
@@ -456,7 +464,7 @@ mod tests {
         std::fs::create_dir_all(tmp.join("a/b")).unwrap();
         let tmp = crate::sys::resolve(&tmp).unwrap();
         let cfg = Config::default();
-        let mut s = Search::new(tmp.join("a/b"), "sh");
+        let mut s = Search::new(tmp.join("a/b"), "sh", false);
         s.key(KeyEvent::from(KeyCode::Left), &cfg);
         assert_eq!(s.cwd, tmp.join("a"));
         assert_eq!(s.selected_path(), Some(tmp.join("a/b"))); // volta com a pasta de onde veio selecionada
@@ -470,12 +478,12 @@ mod tests {
     #[test]
     fn filtra_em_niveis() {
         let tmp = std::env::temp_dir().join(format!("devtator-deep-{}", std::process::id()));
-        for d in ["conflor/loja", "conflor/geo", "zeta/loja", "outra"] {
+        for d in ["conflor/loja", "conflor/geo", "zeta/loja", "outra", ".oculta/segredo"] {
             std::fs::create_dir_all(tmp.join(d)).unwrap();
         }
         let tmp = crate::sys::resolve(&tmp).unwrap();
         let cfg = Config::default();
-        let mut s = Search::new(tmp.clone(), "sh");
+        let mut s = Search::new(tmp.clone(), "sh", false);
         let shown = |s: &Search| -> Vec<String> { s.filtered.iter().map(|(i, _)| s.list()[*i].path.clone()).collect() };
         let typed = |s: &mut Search, text: &str| {
             s.key(KeyEvent::from(KeyCode::Esc), &cfg); // limpa o filtro anterior
@@ -502,6 +510,19 @@ mod tests {
         assert_eq!((s.cwd.clone(), s.query.as_str()), (tmp.join("zeta/loja"), ""));
         s.key(KeyEvent::from(KeyCode::Left), &cfg);
         assert_eq!(s.cwd, tmp.join("zeta")); // ← volta para a pasta de cima dele
+        // pastas ocultas: só com a opção, que vale assim que o menu fecha
+        s.key(KeyEvent::from(KeyCode::Left), &cfg);
+        assert_eq!(s.cwd, tmp);
+        typed(&mut s, "segredo");
+        assert!(shown(&s).is_empty());
+        s.reload(tmp.clone(), "sh", true);
+        assert_eq!(shown(&s).last().unwrap(), ".oculta");
+        typed(&mut s, "segredo");
+        assert_eq!(shown(&s), [".oculta/segredo"]);
+        let mut s = Search::new(tmp.join("zeta"), "sh", false);
+        s.key(KeyEvent::from(KeyCode::Left), &cfg);
+        typed(&mut s, "loja");
+        assert_eq!(shown(&s), ["zeta/loja", "conflor/loja", "loja-antigo"]); // acima da base: ela primeiro
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 
@@ -513,7 +534,7 @@ mod tests {
         }
         let cfg = Config { harness: "sh".into(), ..Config::default() };
         let t = crate::theme::for_config(&cfg).0;
-        let mut s = Search::new(tmp.join("grupo"), "sh");
+        let mut s = Search::new(tmp.join("grupo"), "sh", false);
         for query in ["", "projeto", "um texto grande demais para caber em letras grandes", "xyz"] {
             for (w, h) in [(1, 1), (5, 3), (20, 8), (40, 15), (60, 16), (100, 30), (200, 60)] {
                 for _ in 0..3 {
@@ -540,7 +561,7 @@ mod tests {
         }
         let cfg = Config { harness: "sh".into(), ..Config::default() };
         let t = crate::theme::for_config(&cfg).0;
-        let mut s = Search::new(tmp.clone(), "sh");
+        let mut s = Search::new(tmp.clone(), "sh", false);
         s.talks = (0..3).map(|i| Talk::fake(i, &format!("Conversa {i}"), tmp.join(format!("p{i}")))).collect();
         s.refilter();
         let draw = |s: &mut Search, w, h| {

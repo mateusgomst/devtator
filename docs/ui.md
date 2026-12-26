@@ -1,6 +1,6 @@
 # UI do devtator
 
-Versão: **v26**
+Versão: **v28**
 
 Prévia das telas: `docs/ui/preview.html` (abra no navegador e use o teclado). Artifact: https://claude.ai/artifact/5HcGuTvmQ3E9r9TRgBSGWh (privado; republicar sempre neste link).
 
@@ -25,7 +25,7 @@ Tudo preto e branco, sem caixa em volta, com uma coluna de até 68 colunas no ce
 - **Divisões**: linha entre o harness e o lado direito, outra deitada entre o diff e o terminal, e uma entre cada dois terminais, com uma parte grossa no meio. Todas abrem na metade. Arrastar ajusta, dois cliques voltam à metade. A do diff encosta embaixo do header ou no rodapé e continua à vista, para puxar de volta.
 - **Título da janela**: `devtator` nas telas e `projeto · devtator` dentro do harness. Ao sair, volta o título anterior.
 - **Menu**: por cima da tela apagada, com `options`, `help` e `quit`, pelo teclado ou pelo mouse. É o mesmo na busca e dentro do harness.
-- **Options**: caixa de tamanho fixo, com pasta base, harness, permissão, comando, aparência (tema, fundo e cantos) e diff (modo, destaque e cores do código). As 3 linhas de baixo mostram a ajuda da opção, as sugestões de pasta ou uma amostra do diff. Em terminal baixo, a lista rola.
+- **Options**: caixa de tamanho fixo, com pasta base, pastas ocultas, harness, permissão, comando, aparência (tema, fundo e cantos) e diff (modo, destaque e cores do código). As 3 linhas de baixo mostram a ajuda da opção, as sugestões de pasta ou uma amostra do diff. Em terminal baixo, a lista rola.
 
 ## Temas
 
@@ -66,6 +66,7 @@ Cada tema tem 34 cores:
 
 | Versão | Mudança |
 |---|---|
+| v28 | A busca olha até 10 níveis de pastas, e a ajuda do menu diz isso. Pastas ocultas não aparecem mais: a opção `pastas ocultas`, em options, mostra |
 | v26 | No Windows, a ajuda de `pasta base` e de `comando` fala do disco e do PowerShell. As telas são as mesmas, com os caminhos em `/` |
 | v25 | Um clique no diff leva o teclado para ele: `Ctrl+C` copia e as setas rolam |
 | v24 | O menu do terminal ganha ícone em todos os itens, e os de dividir viram `◫ dividir na vertical` e `⊟ dividir na horizontal`, como no Terminator |

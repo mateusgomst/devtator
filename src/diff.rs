@@ -385,8 +385,7 @@ fn last_change(dir: &Path) -> (bool, Option<SystemTime>) {
 /// O repositório dentro de `dir` que mudou por último.
 fn busiest(dir: &Path) -> Option<PathBuf> {
     // ponytail: um por um. Se ficar lento com muitos repositórios grandes, comparar em paralelo
-    let hidden = |name: &str| name.split('/').any(|part| part.starts_with('.'));
-    let dirs = config::find_subdirs(dir).into_iter().filter(|name| !hidden(name)).map(|name| dir.join(name));
+    let dirs = config::find_subdirs(dir, false).into_iter().map(|name| dir.join(name));
     dirs.filter(|dir| config::is_project(dir)).take(MAX_REPOS).max_by_key(|dir| last_change(dir))
 }
 

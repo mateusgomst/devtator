@@ -11,7 +11,11 @@ use crate::{sys, theme};
 pub const DEFAULT_BASE: &str = if cfg!(windows) { "~" } else { "/var/www" };
 
 /// Até quantos níveis abaixo da pasta atual a busca olha.
-const SEARCH_DEPTH: usize = 3;
+const SEARCH_DEPTH: usize = 10;
+/// Nas ocultas ela para antes: `.cache` e parecidas gastariam o teto todo.
+const SEARCH_HIDDEN_DEPTH: usize = 3;
+/// E nas pastas do sistema (`/proc`, `/usr`), quando a busca começa na raiz do disco.
+const SEARCH_SYSTEM_DEPTH: usize = 2;
 /// Teto de pastas lidas numa busca, para não travar em lugares enormes.
 const SEARCH_MAX_READS: usize = 1000;
 /// Pastas de dependências e de build: a busca não entra nelas.
@@ -53,6 +57,7 @@ pub fn switch_permission(cmd: &str) -> Option<String> {
 #[serde(default)]
 pub struct Config {
     pub base_dir: String,
+    pub show_hidden: bool,
     pub harness: String,
     pub theme: String,
     pub theme_background: bool,
@@ -66,6 +71,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             base_dir: DEFAULT_BASE.to_string(),
+            show_hidden: false,
             harness: HARNESSES[0].1.to_string(),
             theme: theme::DEFAULT.to_string(),
             theme_background: true,
@@ -85,7 +91,7 @@ pub struct OptionInfo {
 /// Cada opção do `Config` com a descrição dela.
 /// A descrição é um texto só: vira o comentário do arquivo e a ajuda da tela de opções.
 /// A primeira linha é a explicação, as outras são detalhes.
-pub static OPTIONS: [OptionInfo; 8] = [
+pub static OPTIONS: [OptionInfo; 9] = [
     OptionInfo {
         key: "base_dir",
         desc: if cfg!(windows) {
@@ -93,6 +99,10 @@ pub static OPTIONS: [OptionInfo; 8] = [
         } else {
             "Pasta onde a busca começa.\nO ← sobe além dela, até a raiz /."
         },
+    },
+    OptionInfo {
+        key: "show_hidden",
+        desc: "Mostra as pastas ocultas, como .config, na lista e na busca.\nElas vêm depois das outras.",
     },
     OptionInfo {
         key: "harness",
@@ -233,11 +243,19 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(tmp, path)
 }
 
-/// Subpastas em ordem alfabética sem diferenciar maiúsculas. As ocultas (começam com `.`, ou têm o
-/// atributo no Windows) vêm no fim.
-pub fn list_subdirs(dir: &Path) -> Vec<String> {
+/// Subpastas em ordem alfabética sem diferenciar maiúsculas. Com `hidden`, as ocultas vêm no fim.
+pub fn list_subdirs(dir: &Path, hidden: bool) -> Vec<String> {
+    names(subdirs(dir, hidden))
+}
+
+fn names(dirs: Vec<(bool, String)>) -> Vec<String> {
+    dirs.into_iter().map(|(_, name)| name).collect()
+}
+
+/// As subpastas de `list_subdirs`, e se cada uma é oculta (começa com `.`, ou tem o atributo no Windows).
+fn subdirs(dir: &Path, hidden: bool) -> Vec<(bool, String)> {
     // ponytail: nomes que não são UTF-8 ficam de fora
-    let mut names: Vec<(bool, String)> = fs::read_dir(dir)
+    let mut found: Vec<(bool, String)> = fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -246,10 +264,14 @@ pub fn list_subdirs(dir: &Path) -> Vec<String> {
             Ok(t) => t.is_dir(),
             Err(_) => false,
         })
-        .filter_map(|e| Some((sys::hidden(&e)?, e.file_name().into_string().ok()?)))
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            Some((sys::hidden(&e)? || name.starts_with('.'), name))
+        })
+        .filter(|(is_hidden, _)| hidden || !is_hidden)
         .collect();
-    names.sort_by_cached_key(|(hidden, n)| (*hidden || n.starts_with('.'), n.to_lowercase()));
-    names.into_iter().map(|(_, name)| name).collect()
+    found.sort_by_cached_key(|(hidden, name)| (*hidden, name.to_lowercase()));
+    found
 }
 
 /// Pasta com `.git` (pasta, ou arquivo nos worktrees).
@@ -257,33 +279,47 @@ pub fn is_project(dir: &Path) -> bool {
     dir.join(".git").exists()
 }
 
-/// Subpastas de `root` em até `SEARCH_DEPTH` níveis, com o caminho a partir de `root`.
+/// Subpastas de `root` em até `SEARCH_DEPTH` níveis, com o caminho a partir de `root`. Dentro das ocultas
+/// e das do sistema, menos: `SEARCH_HIDDEN_DEPTH` e `SEARCH_SYSTEM_DEPTH`.
 /// As mais rasas vêm primeiro. Não entra em projetos, então o que há dentro deles não aparece.
 /// Se `root` já está dentro de um projeto, devolve só as subpastas diretas.
-pub fn find_subdirs(root: &Path) -> Vec<String> {
-    let mut found = list_subdirs(root);
+pub fn find_subdirs(root: &Path, hidden: bool) -> Vec<String> {
+    find_within(root, hidden, if root.parent().is_none() { &sys::SYSTEM_DIRS } else { &[] })
+}
+
+/// `system`: as pastas do sistema que estão direto em `root`.
+fn find_within(root: &Path, hidden: bool, system: &[&str]) -> Vec<String> {
+    let mut found = subdirs(root, hidden);
     if root.ancestors().any(is_project) {
-        return found;
+        return names(found);
     }
     let (mut start, mut reads) = (0, 1);
-    for _ in 1..SEARCH_DEPTH {
+    for level in 1..SEARCH_DEPTH {
         let end = found.len();
         for i in start..end {
-            let parent = found[i].clone();
+            let (in_hidden, parent) = found[i].clone();
+            let depth = match parent.split('/').next() {
+                Some(top) if system.contains(&top) => SEARCH_SYSTEM_DEPTH,
+                _ if in_hidden => SEARCH_HIDDEN_DEPTH,
+                _ => SEARCH_DEPTH,
+            };
+            if level >= depth || SEARCH_IGNORED.contains(&parent.as_str()) {
+                continue;
+            }
             let path = root.join(&parent);
-            if SEARCH_IGNORED.contains(&parent.as_str()) || path.is_symlink() || is_project(&path) {
+            if path.is_symlink() || is_project(&path) {
                 continue;
             }
             if reads == SEARCH_MAX_READS {
-                return found;
+                return names(found);
             }
             reads += 1;
-            let names = list_subdirs(&path).into_iter().filter(|n| !SEARCH_IGNORED.contains(&n.as_str()));
-            found.extend(names.map(|n| format!("{parent}/{n}")));
+            let inside = subdirs(&path, hidden).into_iter().filter(|(_, n)| !SEARCH_IGNORED.contains(&n.as_str()));
+            found.extend(inside.map(|(is_hidden, n)| (in_hidden || is_hidden, format!("{parent}/{n}"))));
         }
         start = end;
     }
-    found
+    names(found)
 }
 
 /// Branch atual lida do `HEAD`, sem rodar o git.
@@ -371,8 +407,8 @@ mod tests {
         assert_eq!(old.harness, "codex --yolo");
         assert_eq!(old.theme, theme::DEFAULT); // o resto vem do padrão
         assert!(old.theme_background);
-        // opção que não existe mais (show_hidden, show_git_branch) é ignorada, não quebra a config
-        assert!(toml::from_str::<Config>("show_hidden = true\nshow_git_branch = true\n").is_ok());
+        // opção que não existe mais (max_recents, show_git_branch) é ignorada, não quebra a config
+        assert!(toml::from_str::<Config>("max_recents = 5\nshow_git_branch = true\n").is_ok());
         assert!(toml::from_str::<Config>("rounded_corners = \"talvez\"").is_err());
     }
 
@@ -400,20 +436,34 @@ mod tests {
     #[test]
     fn busca_em_niveis() {
         let tmp = std::env::temp_dir().join(format!("devtator-find-{}", std::process::id()));
-        for d in ["grupo/api/.git", "grupo/api/src", "grupo/sub/web/fundo", "grupo/node_modules/x", "vendor/y", "wt/src", ".oculta/z"] {
+        let dirs = ["grupo/api/.git", "grupo/api/src", "grupo/sub/3/4/5/6/7/8/9/10/11", "grupo/node_modules/x", "vendor/y", "wt/src"];
+        for d in dirs.iter().chain(&[".oculta/o2/o3/o4", "grupo/.o2/o3/o4"]) {
             fs::create_dir_all(tmp.join(d)).unwrap();
         }
         fs::write(tmp.join("wt/.git"), "gitdir: /x").unwrap(); // worktree
         link(&tmp.join("grupo"), &tmp.join("link"));
 
         // projeto, worktree, link e pasta ignorada aparecem no 1º nível, mas a busca não entra neles;
-        // `fundo` está no 4º nível
-        let found = find_subdirs(&tmp);
-        let expected = ["grupo", "link", "vendor", "wt", ".oculta", "grupo/api", "grupo/sub", ".oculta/z", "grupo/sub/web"];
-        assert_eq!(found, expected);
+        // para no 10º nível, e no 3º dentro das ocultas
+        let found = find_subdirs(&tmp, true);
+        let expected = [
+            &["grupo", "link", "vendor", "wt", ".oculta"][..],
+            &["grupo/api", "grupo/sub", "grupo/.o2", ".oculta/o2"],
+            &["grupo/sub/3", "grupo/.o2/o3", ".oculta/o2/o3"],
+            &["grupo/sub/3/4", "grupo/sub/3/4/5", "grupo/sub/3/4/5/6", "grupo/sub/3/4/5/6/7"],
+            &["grupo/sub/3/4/5/6/7/8", "grupo/sub/3/4/5/6/7/8/9", "grupo/sub/3/4/5/6/7/8/9/10"],
+        ];
+        assert_eq!(found, expected.concat());
+        // sem as ocultas: o resto continua igual, na mesma ordem
+        let expected: Vec<&str> = expected.concat().into_iter().filter(|d| !d.contains("/.") && !d.starts_with('.')).collect();
+        assert_eq!(find_subdirs(&tmp, false), expected);
+        // na raiz do disco, só até o 2º nível nas pastas do sistema
+        let found = find_within(&tmp, true, &["grupo"]);
+        assert!(found.contains(&"grupo/sub".to_string()) && !found.contains(&"grupo/sub/3".to_string()));
+        assert!(found.contains(&".oculta/o2/o3".to_string()));
         // dentro de um projeto: só as subpastas diretas
         fs::create_dir_all(tmp.join("grupo/api/src/a")).unwrap();
-        assert_eq!(find_subdirs(&tmp.join("grupo/api")), ["src", ".git"]);
+        assert_eq!(find_subdirs(&tmp.join("grupo/api"), true), ["src", ".git"]);
 
         fs::write(tmp.join("grupo/api/.git/HEAD"), "ref: refs/heads/feat/x\n").unwrap();
         assert_eq!(git_branch(&tmp.join("grupo/api")).as_deref(), Some("feat/x"));
@@ -426,7 +476,7 @@ mod tests {
             fs::create_dir_all(tmp.join(format!("muitas/{i:04}/x"))).unwrap();
         }
         let last = format!("{:04}/x", SEARCH_MAX_READS + 49);
-        let found = find_subdirs(&tmp.join("muitas"));
+        let found = find_subdirs(&tmp.join("muitas"), false);
         assert!(found.contains(&"0000/x".to_string()) && !found.contains(&last));
         fs::remove_dir_all(&tmp).unwrap();
     }
