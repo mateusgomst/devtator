@@ -201,7 +201,7 @@ fn plan(desk: &Desk, args: &Value) -> Result<String, String> {
         return Err(format!("{} é só para leitura", row.label(&desk.owner.scope)));
     }
     let plan: Plan = serde_json::from_value(args.clone()).map_err(|e| format!("falta algo no plano: {e}"))?;
-    let plan = Plan { when: now(), ..plan.tidy()? };
+    let plan = Plan { when: now(), stuck: row.status.waits(), ..plan.tidy()? };
     store::save_plan(&desk.data, &row.id, &plan).map_err(|e| format!("não consegui gravar o plano: {e}"))?;
     Ok(format!("Gravado: {} de {} etapas.", plan.done(), plan.steps.len()))
 }
@@ -269,6 +269,7 @@ mod tests {
                 status: Status::Busy,
                 since: 0,
                 asked: 1,
+                person: 1,
                 auto: false,
                 other: None,
                 ours: false,
@@ -339,6 +340,7 @@ mod tests {
             next: "mudar a conta".into(),
             waits: "2 ou 3 casas?".into(),
             when: 1,
+            stuck: false,
         };
         store::save_plan(&world.tmp.join("dados"), ID, &plan).unwrap();
         let (text, bad) = world.call("sessoes", json!({}));
@@ -374,7 +376,7 @@ mod tests {
         assert_eq!(world.call("plano", plan("1aaaaaaa", 3)), ("Gravado: 1 de 3 etapas.".into(), false));
         let saved = store::plan(&world.tmp.join("dados"), ID).unwrap();
         assert_eq!((&*saved.goal, saved.steps.len(), &*saved.waits), ("Frete por CEP", 3, ""));
-        assert!(saved.when > 1_798_000_000_000);
+        assert!(saved.when > 1_798_000_000_000 && !saved.stuck);
         // o número inteiro, ou com os colchetes, também serve
         assert!(!world.call("plano", plan(ID, 5)).1);
         assert!(!world.call("plano", plan("[1aaaaaaa]", 5)).1);
@@ -390,6 +392,11 @@ mod tests {
             assert!(error && text.contains(why), "{text}");
         }
         assert_eq!(store::plan(&world.tmp.join("dados"), ID).unwrap().steps.len(), 5);
+        // gravado com ela parada numa caixa do Claude
+        let rows = fs::read_to_string(world.claim.home.join(ROWS)).unwrap();
+        fs::write(world.claim.home.join(ROWS), rows.replacen("Busy", "Question", 1)).unwrap();
+        assert!(!world.call("plano", plan("1aaaaaaa", 3)).1);
+        assert!(store::plan(&world.tmp.join("dados"), ID).unwrap().stuck);
     }
 
     #[test]

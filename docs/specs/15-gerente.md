@@ -123,6 +123,7 @@ Testado: com 130 linhas em volta do motor, o gerente abriu num terminal comum e 
 
 - Só Claude Code. O formato dos arquivos é interno dele: o que não for entendido some da tela.
 - Se uma sessão roda sem pedir permissão e o gerente pede, ou o contrário, o Claude retém a mensagem até você aprovar naquela sessão. A lista mostra `espera seu ok lá`.
+- O ok que uma sessão pede, como o de um commit, se dá nela: o Claude não aceita aprovação que chega por outra sessão. O gerente mostra a pergunta na lista e manda você até lá.
 - A mudança feita por `Bash` só é percebida em repositório git, e um comando longo pode levar a culpa pela mudança de outra sessão. O gerente confere antes de agir.
 - "Pergunta antes" é instrução ao modelo, não trava.
 - As travas e os avisos são hooks. Se a sua empresa desliga os hooks do Claude, o gerente fica sem os dois, e a lista avisa.

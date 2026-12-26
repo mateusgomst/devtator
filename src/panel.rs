@@ -475,7 +475,7 @@ mod tests {
     fn row(n: usize, name: &str, dir: &str, status: &str, minutes: u64, more: Value) -> Row {
         let mut row = json!({
             "id": id(n), "pid": n, "name": name, "dir": format!("/www/{dir}"), "status": status,
-            "since": NOW - minutes * MIN, "asked": 1, "auto": false, "other": null, "ours": false,
+            "since": NOW - minutes * MIN, "asked": 1, "person": 1, "auto": false, "other": null, "ours": false,
             "clashes": [], "plan": null, "address": null, "talk": null,
         });
         row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());

@@ -53,6 +53,8 @@ pub struct Row {
     pub since: Ms,
     /// Quando a pessoa fez o último pedido. Zero se ainda não fez nenhum desde que ela abriu.
     pub asked: Ms,
+    /// Quando a pessoa escreveu ou respondeu a uma pergunta nela pela última vez.
+    pub person: Ms,
     /// Aberta por um script: só para leitura.
     pub auto: bool,
     /// A pasta do gerente que cuida dela, quando não é este.
@@ -84,10 +86,12 @@ impl Row {
         self.since > 0 && self.plan.as_ref().is_some_and(|plan| plan.when >= self.since)
     }
 
-    /// O que falta a pessoa responder, se ela parou e o gerente já leu a conversa.
+    /// O que falta a pessoa responder, se ela parou e o gerente já leu a conversa. O que ela perguntou por
+    /// escrito vale até a pessoa falar, mesmo que ande por outro motivo. O de uma caixa do Claude acaba com ela.
     pub fn asks(&self) -> Option<&str> {
         let stopped = self.status.done() || self.status.waits();
-        let plan = self.plan.as_ref().filter(|_| stopped && self.read())?;
+        let open = |plan: &&Plan| self.read() || !plan.stuck && (1..=plan.when).contains(&self.person);
+        let plan = self.plan.as_ref().filter(|_| stopped).filter(open)?;
         Some(&*plan.waits).filter(|text| !text.is_empty())
     }
 
@@ -293,12 +297,12 @@ impl Watch {
         let mut rows = Vec::new();
         for (live, other) in sessions {
             let talk = self.open.entry(live.id.clone()).or_default();
-            let (mut status, mut from, mut title) = (live.status, None, String::new());
+            let (mut status, mut from, mut title, mut person) = (live.status, None, String::new(), live.asked);
             if let Some(facts) = talk.read(live, now) {
                 self.changes.tell(&live.id, facts.edits.drain());
                 let recent = facts.commands.drain(..).filter(|command| command.to + WINDOW >= now);
                 self.commands.extend(recent.map(|command| (live.id.clone(), command)));
-                (from, title) = (facts.from.clone(), facts.title.clone());
+                (from, title, person) = (facts.from.clone(), facts.title.clone(), person.max(facts.person));
                 // ela parou por causa de uma mensagem retida, e não de uma permissão qualquer
                 let held = facts.held.as_ref().filter(|(_, when)| when + NEAR >= live.since);
                 if let (Status::Permission, Some((sender, _))) = (status, held) {
@@ -314,6 +318,7 @@ impl Watch {
                 status,
                 since: live.since,
                 asked: live.asked,
+                person,
                 auto: live.auto,
                 other: other.clone(),
                 ours: mine.is_some() && from.as_deref() == mine,
@@ -521,7 +526,7 @@ pub mod tests {
         // uma mensagem retida é diferente de uma permissão; esta é do gerente
         world.state(2, "api", &format!(r#","status":"waiting","waitingFor":"permission prompt","statusUpdatedAt":{NOW}"#));
         world.say(2, "api", r#""type":"system","subtype":"informational","content":"Held peer message — from uds:/run/0.sock [verified pid 7]""#);
-        let plan = Plan { goal: "g".into(), steps: vec![], next: "n".into(), waits: "".into(), when: 9 };
+        let plan = Plan { goal: "g".into(), steps: vec![], next: "n".into(), waits: "".into(), when: 9, stuck: false };
         store::save_plan(&world.tmp, &World::id(2), &plan).unwrap();
         let row = watch.look(NOW + 1000).rows.swap_remove(0);
         assert_eq!((row.status, row.ours, row.plan), (Status::Held, true, Some(plan)));
@@ -533,6 +538,27 @@ pub mod tests {
         assert_eq!((of(&World::id(2)), of(&World::id(1))), (Some(world.dir("api")), None));
         drop(inner);
         assert!(watch.look(NOW + 3000).rows.iter().all(|row| row.other.is_none()));
+    }
+
+    /// Ela perguntou por escrito e encerrou o turno. Uma mensagem do gerente abre outro, e a pergunta continua.
+    #[test]
+    fn pergunta_continua_ate_a_pessoa_falar() {
+        let world = World::new("pergunta");
+        world.state(0, "", r#","status":"busy""#);
+        let waits = "2 ou 3 casas?";
+        let plan = Plan { goal: "g".into(), steps: vec![], next: "n".into(), waits: waits.into(), when: NOW + 2000, stuck: false };
+        store::save_plan(&world.tmp, &World::id(1), &plan).unwrap();
+        let mut watch = world.watch();
+        // parou em `since`, depois de mais esta linha da conversa
+        let mut asks = |since: Ms, second: u32, line: &str| {
+            world.say_at(1, "loja", &format!("2026-12-26T03:30:{second:02}.000Z"), line);
+            world.state(1, "loja", &format!(r#","status":"idle","promptedAt":1,"statusUpdatedAt":{}"#, NOW + since));
+            watch.look(NOW + since + 1000).rows[0].asks().map(str::to_string)
+        };
+        assert_eq!(asks(1000, 0, r#""type":"user","turnOrigin":"human","message":{}"#).as_deref(), Some(waits));
+        let peer = r#""type":"user","turnOrigin":"peer","origin":{"kind":"peer","from":"uds:/run/0.sock","msg_id":"m1"},"message":{}"#;
+        assert_eq!(asks(9000, 5, peer).as_deref(), Some(waits));
+        assert_eq!(asks(30_000, 20, r#""type":"user","toolUseResult":{"answers":{"Casas?":"2"}}"#), None);
     }
 
     /// Uma política da empresa pode desligar os hooks de todas as sessões, e as travas são hooks.

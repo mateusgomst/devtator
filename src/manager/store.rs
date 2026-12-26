@@ -45,6 +45,9 @@ pub struct Plan {
     pub waits: String,
     #[serde(rename = "quando", default)]
     pub when: Ms,
+    /// Ela estava parada numa caixa do Claude, uma pergunta ou uma permissão, que some quando a pessoa responde.
+    #[serde(rename = "parada", default)]
+    pub stuck: bool,
 }
 
 impl Plan {
@@ -206,6 +209,7 @@ mod tests {
             next: "teste do cupom".into(),
             waits: String::new(),
             when: 7,
+            stuck: false,
         }
     }
 

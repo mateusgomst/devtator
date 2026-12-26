@@ -224,6 +224,7 @@ mod tests {
             status,
             since,
             asked: 1,
+            person: 1,
             auto: false,
             other: None,
             ours: false,
@@ -352,7 +353,7 @@ mod tests {
     }
 
     fn plan(when: Ms) -> Option<Plan> {
-        Some(Plan { goal: "g".into(), steps: vec![], next: "n".into(), waits: "".into(), when: when * SEC })
+        Some(Plan { goal: "g".into(), steps: vec![], next: "n".into(), waits: "".into(), when: when * SEC, stuck: false })
     }
 
     /// O turno curto é contado quando acaba. O comprido, também no meio: a lista precisa das etapas.
@@ -485,7 +486,7 @@ mod tests {
     #[test]
     fn ao_abrir_conta_o_que_ha() {
         let step = |done| Step { name: "x".into(), done };
-        let plan = Plan { goal: "g".into(), steps: [true, true, false].map(step).into(), next: "n".into(), waits: "".into(), when: 1 };
+        let plan = Plan { goal: "g".into(), steps: [true, true, false].map(step).into(), next: "n".into(), waits: "".into(), when: 1, stuck: false };
         let rows = [
             row(1, Question, 1),
             Row { plan: Some(plan), ..row(2, Busy, 1) },
@@ -530,15 +531,21 @@ mod tests {
         assert_eq!(state(&row(1, Busy, 0)), "trabalhando"); // sem a hora
         assert_eq!(state(&Row { asked: 0, ..row(1, Idle, 540_000) }), "aberta há 1 min");
         // o gerente leu a conversa e viu que falta uma resposta
-        let plan = |when, waits: &str| Some(Plan { goal: "".into(), steps: vec![], next: "".into(), waits: waits.into(), when });
-        let asks = |status, when, waits| Row { plan: plan(when, waits), ..row(1, status, 540_000) };
+        let plan = |when, waits: &str| Plan { goal: "".into(), steps: vec![], next: "".into(), waits: waits.into(), when, stuck: false };
+        let asks = |status, when, waits| Row { plan: Some(plan(when, waits)), ..row(1, status, 540_000) };
         assert_eq!(state(&asks(Idle, 541_000, "2 ou 3 casas?")), "pergunta há 1 min");
         assert!(asks(Idle, 541_000, "2 ou 3 casas?").waits());
-        // depois do que ele leu, ela já trabalhou de novo
-        assert_eq!(state(&asks(Idle, 539_000, "2 ou 3 casas?")), "terminou há 1 min");
+        // depois do que ele leu ela andou, por uma mensagem dele ou um comando que acabou: falta a resposta
+        assert_eq!(state(&asks(Idle, 539_000, "2 ou 3 casas?")), "pergunta há 1 min");
+        // a pessoa falou, ou a caixa em que o Claude perguntava sumiu
+        let spoke = Row { person: 539_500, ..asks(Idle, 539_000, "2 ou 3 casas?") };
+        assert_eq!(state(&spoke), "terminou há 1 min");
+        let boxed = Plan { stuck: true, ..plan(539_000, "2 ou 3 casas?") };
+        assert!(!Row { plan: Some(boxed), ..row(1, Idle, 540_000) }.waits());
         assert_eq!(state(&asks(Busy, 541_000, "2 ou 3 casas?")), "trabalhando há 1 min");
         assert!(!asks(Idle, 541_000, "").waits());
-        assert!(!Row { since: 0, ..asks(Idle, 541_000, "2 ou 3 casas?") }.waits()); // sem a hora não dá para saber
+        // sem as horas não dá para saber
+        assert!(!Row { since: 0, person: 0, ..asks(Idle, 541_000, "2 ou 3 casas?") }.waits());
         // ela parou perguntando: o estado continua o dela, e o que falta responder aparece
         let stuck = asks(Permission, 541_000, "pode apagar a tabela?");
         assert_eq!((&*state(&stuck), stuck.asks()), ("permissão há 1 min", Some("pode apagar a tabela?")));
