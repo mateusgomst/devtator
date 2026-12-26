@@ -83,6 +83,7 @@ Achou um problema ou tem uma ideia? [Abra uma issue](https://github.com/mateusgo
 <p align="center">
   <a href="https://github.com/mateusgomst"><img src="docs/img/pessoas/mateusgomst.svg" width="132" alt="Mateus Gomes"></a>
   <a href="https://github.com/Ron1cBR"><img src="docs/img/pessoas/Ron1cBR.svg" width="132" alt="Ronaldo"></a>
+  <a href="https://github.com/victornoleto"><img src="docs/img/pessoas/victornoleto.svg" width="132" alt="Victor Hugo Noleto Camargo"></a>
   <a href="docs/guia.md#contribuir"><img src="docs/img/pessoas/_voce.svg" width="132" alt="Você? Veja como contribuir"></a>
 </p>
 <!-- fim -->
