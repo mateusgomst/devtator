@@ -98,7 +98,7 @@ pub fn harness_name(cmd: &str) -> String {
 impl Search {
     pub fn new(base: PathBuf, harness: &str, hidden: bool) -> Self {
         let mut search = Self {
-            talks: talks::last(harness, &base),
+            talks: talks::last(harness, &base, &|_| false),
             talk: None,
             areas: Areas { room: true, x: 0, right: 0, talks: 0, list: 0, rows: 0 },
             cwd: base.clone(),
@@ -119,7 +119,7 @@ impl Search {
     pub fn reload(&mut self, base: PathBuf, harness: &str, hidden: bool) {
         let row = self.selected.filter(|_| self.talk.is_none());
         let keep = row.map(|row| self.list()[self.filtered[row].0].path.clone());
-        self.talks = talks::last(harness, &base);
+        self.talks = talks::last(harness, &base, &|_| false);
         if base != self.base {
             self.cwd = base.clone(); // pasta base mudou: recomeça nela
         }
@@ -247,7 +247,7 @@ impl Search {
         };
         if talks::is_open(&talk.id) {
             // foi aberta em outra janela depois que esta tela apareceu
-            self.talks = talks::last(&cfg.harness, &self.base);
+            self.talks = talks::last(&cfg.harness, &self.base, &|_| false);
             self.select(0);
             return Action::None;
         }

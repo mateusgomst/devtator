@@ -355,19 +355,19 @@ impl Events {
         self.changed.set(false);
     }
 
-    /// Espera teclas, o fim de um programa, o diff ou a saída dos programas, por no máximo `limit`.
-    pub fn wait(&mut self, limit: Option<Duration>, diff: Option<&Bell>, programs: &[Wait]) -> io::Result<Woke> {
+    /// Espera teclas, o fim de um programa, uma das threads ou a saída dos programas, por no máximo `limit`.
+    pub fn wait(&mut self, limit: Option<Duration>, bells: &[&Bell], programs: &[Wait]) -> io::Result<Woke> {
         let look = |keys| Woke {
             keys,
             signal: ENDED.load(Ordering::Acquire) || self.resized(),
-            diff: diff.is_some_and(|bell| bell.0.rung.load(Ordering::Acquire)),
+            bell: bells.iter().any(|bell| bell.0.rung.load(Ordering::Acquire)),
             programs: programs.iter().map(|p| (p.as_ref().is_some_and(|out| out.ready()), false)).collect(),
         };
         let now = look(false);
         // antes de dormir sem prazo o tamanho tem que ter sido conferido
         let limit = if self.pending.get() { Some(limit.map_or(LOOK, |limit| limit.min(LOOK))) } else { limit };
         let ms = match limit {
-            _ if now.signal || now.diff || now.programs.iter().any(|p| p.0) => 0,
+            _ if now.signal || now.bell || now.programs.iter().any(|p| p.0) => 0,
             // arredonda para cima: acordar antes da hora só gastaria outra volta
             Some(limit) => limit.as_micros().div_ceil(1000).min(u32::MAX as u128 - 1) as u32,
             None => u32::MAX,
@@ -687,6 +687,11 @@ pub fn executable(path: &Path) -> Option<PathBuf> {
     KINDS.iter().map(|kind| PathBuf::from(format!("{}.{kind}", path.display()))).find(|path| exists(path))
 }
 
+/// Cria a pasta, com as de cima. O que está na pasta do usuário já é só dele.
+pub fn private_dir(path: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(path)
+}
+
 /// Pasta existente, já resolvida, na forma que os programas entendem: `C:\pasta`, e não `\\?\C:\pasta`.
 pub fn resolve(path: &Path) -> io::Result<PathBuf> {
     // `C:` sozinho seria a pasta em que o devtator abriu
@@ -897,7 +902,7 @@ mod tests {
         std::thread::spawn(|| {
             let mut events = Events::new().unwrap();
             loop {
-                events.wait(None, None, &[]).unwrap();
+                events.wait(None, &[], &[]).unwrap();
                 WOKE.fetch_add(1, Ordering::Relaxed);
             }
         });

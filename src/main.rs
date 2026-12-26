@@ -6,6 +6,8 @@ mod diff_path;
 mod filter;
 mod input;
 mod letters;
+#[allow(dead_code, unused_imports)] // quem usa o resto é a janela
+mod manager;
 mod menu;
 mod options;
 mod panes;
@@ -234,14 +236,17 @@ fn main() -> ExitCode {
 }
 
 fn real_main() -> io::Result<ExitCode> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
     if has("--version") || has("-V") {
         println!("devtator {}", env!("CARGO_PKG_VERSION"));
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(at) = args.iter().position(|a| a == usage::FLAG) {
-        return usage::print(args.get(at + 1).map_or("", String::as_str)).map(|()| ExitCode::SUCCESS);
+        return usage::print(args.get(at + 1).and_then(|a| a.to_str()).unwrap_or_default()).map(|()| ExitCode::SUCCESS);
+    }
+    if let Some(code) = manager::command(&args) {
+        return code.map(|code| ExitCode::from(code as u8));
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("devtator precisa rodar num terminal"));

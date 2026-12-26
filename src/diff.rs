@@ -1514,7 +1514,11 @@ mod tests {
         wait(&mut d);
         assert!(d.bell().is_some());
         d.ready = sys::bell().unwrap().0; // o outro lado já fechou
-        assert!(d.receive());
+        // um programa que outro teste esteja abrindo neste instante ainda tem uma cópia dele
+        let start = Instant::now();
+        while !d.receive() {
+            assert!(start.elapsed() < Duration::from_secs(5));
+        }
         assert!(d.bell().is_none() && d.next().is_none());
         assert!(matches!(&d.list, Some(Err(why)) if why.contains("abra o diff de novo")));
     }

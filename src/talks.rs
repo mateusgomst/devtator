@@ -74,7 +74,8 @@ pub fn has_arg(cmd: &str, args: &[&str]) -> bool {
     cmd.split_whitespace().any(|arg| args.contains(&arg.split('=').next().unwrap_or(arg)))
 }
 
-fn can_resume(cmd: &str) -> bool {
+/// É o Claude, e o número da conversa ainda pode ser escolhido?
+pub fn can_resume(cmd: &str) -> bool {
     is_claude(cmd) && !has_arg(cmd, &["-r", "--resume", "-c", "--continue", "-p", "--print", "--session-id"])
 }
 
@@ -84,7 +85,7 @@ pub fn resume(cmd: &str, id: &str) -> String {
 }
 
 /// O nome do arquivo vai para o `sh`, então só passa se for mesmo um número de conversa.
-fn is_id(id: &str) -> bool {
+pub fn is_id(id: &str) -> bool {
     id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') && !id.starts_with('-')
 }
 
@@ -98,9 +99,9 @@ pub fn root() -> PathBuf {
     }
 }
 
-/// As últimas conversas fechadas dentro de `base`, da mais nova para a mais antiga.
-pub fn last(cmd: &str, base: &Path) -> Vec<Talk> {
-    if can_resume(cmd) { read(&root(), base) } else { Vec::new() }
+/// As últimas conversas fechadas dentro de `base`, da mais nova para a mais antiga, menos as de `skip`.
+pub fn last(cmd: &str, base: &Path, skip: &dyn Fn(&str) -> bool) -> Vec<Talk> {
+    if can_resume(cmd) { read(&root(), base, skip) } else { Vec::new() }
 }
 
 /// A conversa está aberta agora, em outra janela?
@@ -108,7 +109,7 @@ pub fn is_open(id: &str) -> bool {
     open_ids(&root()).iter().any(|open| open == id)
 }
 
-fn read(root: &Path, base: &Path) -> Vec<Talk> {
+fn read(root: &Path, base: &Path, skip: &dyn Fn(&str) -> bool) -> Vec<Talk> {
     let inside = folder(base);
     let mut files: Vec<(SystemTime, PathBuf)> = list(&root.join("projects"))
         .filter(|dir| dir.file_name().is_some_and(|n| config::begins(&n.to_string_lossy(), &inside)))
@@ -123,7 +124,10 @@ fn read(root: &Path, base: &Path) -> Vec<Talk> {
     let open = open_ids(root);
     files
         .into_iter()
-        .filter(|(_, path)| !path.file_stem().is_some_and(|id| open.iter().any(|o| id == o.as_str())))
+        .filter(|(_, path)| {
+            let id = path.file_stem().and_then(|id| id.to_str()).unwrap_or_default();
+            !open.iter().any(|open| open == id) && !skip(id)
+        })
         .take(MAX_TRIES)
         .filter_map(|(when, path)| describe(&path, when))
         .filter(|talk| talk.dir.starts_with(base) && talk.dir.is_dir())
@@ -131,12 +135,12 @@ fn read(root: &Path, base: &Path) -> Vec<Talk> {
         .collect()
 }
 
-fn list(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+pub fn list(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
     fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
 }
 
 /// O nome que o Claude dá para a pasta de um projeto: tudo o que não é letra nem número vira `-`.
-fn folder(dir: &Path) -> String {
+pub fn folder(dir: &Path) -> String {
     let dash = |c: char| if c.is_ascii_alphanumeric() { c.to_string() } else { "-".repeat(c.len_utf16()) };
     dir.to_string_lossy().chars().map(dash).collect()
 }
@@ -172,16 +176,22 @@ fn describe(path: &Path, when: SystemTime) -> Option<Talk> {
     Some(Talk { id, name, dir, when })
 }
 
-/// As conversas abertas agora. O Claude deixa um arquivo por processo.
-fn open_ids(root: &Path) -> Vec<String> {
-    let running = |path: PathBuf| {
-        let data = fs::read(&path).ok().filter(|_| path.extension().is_some_and(|e| e == "json"))?;
+/// O número do processo e o arquivo de cada sessão aberta: o Claude deixa um por processo. Os `.key` ao
+/// lado são segredos dele, e não são abertos.
+pub fn sessions(root: &Path) -> impl Iterator<Item = (u32, Vec<u8>)> + use<> {
+    list(&root.join("sessions")).filter(|path| path.extension().is_some_and(|e| e == "json")).filter_map(|path| {
+        let pid = path.file_stem()?.to_str()?;
         // o número do processo pode ter sido reaproveitado: a hora em que ele começou tem que bater
-        let start = sys::started(path.file_stem()?.to_str()?)?;
+        let start = sys::started(pid)?;
+        let data = fs::read(&path).ok()?;
         let same = values(&data, "procStart").next().is_none_or(|s| s == start);
-        values(&data, "sessionId").next().filter(|_| same)
-    };
-    list(&root.join("sessions")).filter_map(running).collect()
+        same.then_some((pid.parse().ok()?, data))
+    })
+}
+
+/// As conversas abertas agora.
+fn open_ids(root: &Path) -> Vec<String> {
+    sessions(root).filter_map(|(_, data)| values(&data, "sessionId").next()).collect()
 }
 
 // ---- texto ----
@@ -239,9 +249,13 @@ fn string(bytes: &[u8]) -> Option<String> {
     }
 }
 
+/// Um caractere de controle ou invisível, que na tela faria outra coisa.
+pub fn hidden(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
 /// Uma linha só, sem caracteres de controle nem invisíveis.
-fn clean(text: &str) -> String {
-    let hidden = |c: char| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+pub fn clean(text: &str) -> String {
     // o bastante para a tela: uma mensagem colada pode ter milhares de linhas
     let text: String = text.chars().take(400).map(|c| if hidden(c) { ' ' } else { c }).collect();
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -340,14 +354,21 @@ mod tests {
         fs::write(tmp.join(format!("sessions/{pid}.json")), session(&open, &began)).unwrap();
         fs::write(tmp.join("sessions/lixo.json"), "{").unwrap();
 
-        let got = read(&tmp, &base);
+        // o segredo ao lado de cada sessão: um arquivo que trava quem abrir
+        #[cfg(unix)]
+        assert!(std::process::Command::new("mkfifo").arg(tmp.join(format!("sessions/{pid}.abc.key"))).status().unwrap().success());
+
+        // a de um gerente fica de fora
+        let boss = write(12, &dir, 5, start(&dir) + &title("gerente"));
+        let read = |root: &Path| read(root, &base, &|id| id == boss);
+        let got = read(&tmp);
         let brief: Vec<_> = got.iter().map(|t| (t.id.as_str(), t.name.as_str(), t.dir.as_path())).collect();
         assert_eq!(brief, [(&*first, "Nome certo", &*dir), (&*second, "arruma isso", &*dir), (&*third, "na base", &*base)]);
 
         // o número do processo é o mesmo, mas quem está rodando é outro
         fs::write(tmp.join(format!("sessions/{pid}.json")), session(&open, "1")).unwrap();
-        assert_eq!(read(&tmp, &base)[0].name, "aberta");
-        assert!(read(&tmp.join("nada"), &base).is_empty());
+        assert_eq!(read(&tmp)[0].name, "aberta");
+        assert!(read(&tmp.join("nada")).is_empty());
         fs::remove_dir_all(&tmp).unwrap();
     }
 
@@ -367,7 +388,7 @@ mod tests {
             all.sort();
             eprintln!("{name}: {:?} (pior {:?}), {} itens", all[100].0, all[199].0, all[100].1);
         };
-        time("tudo", &mut || last("claude", base).len());
+        time("tudo", &mut || last("claude", base, &|_| false).len());
         time("abertas", &mut || open_ids(&root()).len());
         let files = || list(&root().join("projects")).flat_map(|d| list(&d)).filter(|p| p.extension().is_some_and(|e| e == "jsonl"));
         time("listar", &mut || files().filter(|p| p.metadata().is_ok()).count());

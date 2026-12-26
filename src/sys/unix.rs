@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -91,7 +91,7 @@ impl Program {
         let mut command = Command::new("sh");
         // comando simples: o programa toma o lugar do sh, um processo a menos na memória
         let simple = !cmd.contains(|c: char| ";&|<>(){}$`\n=".contains(c));
-        let line = if simple { format!("exec {cmd}") } else { cmd.to_string() };
+        let line = if simple { exec(cmd) } else { cmd.to_string() };
         command.arg("-c").arg(line).current_dir(dir).env("PWD", dir).env("DEVTATOR", env!("CARGO_PKG_VERSION"));
         command.stdin(slave.try_clone()?).stdout(slave.try_clone()?).stderr(slave);
         // SAFETY: só chamadas permitidas entre o fork e o exec.
@@ -188,6 +188,13 @@ impl Write for Program {
     }
 }
 
+/// O mesmo comando, com o programa no lugar do `sh`: um processo a menos. Com `FOO=1` na frente não dá.
+pub fn exec(cmd: &str) -> String {
+    let first = cmd.split_whitespace().next().unwrap_or_default();
+    let keep = first == "exec" || first.contains('=');
+    format!("{}{cmd}", if keep { "" } else { "exec " })
+}
+
 /// O código de saída de um programa, como o shell conta.
 pub fn code(status: ExitStatus) -> u8 {
     status.code().or(status.signal().map(|s| 128 + s)).unwrap_or(1) as u8
@@ -269,12 +276,14 @@ impl Events {
         self.winch.store(false, Ordering::Relaxed);
     }
 
-    /// Espera teclas, um sinal, o diff ou os programas, por no máximo `limit`.
-    pub fn wait(&mut self, limit: Option<Duration>, diff: Option<&Bell>, programs: &[Wait]) -> io::Result<Woke> {
+    /// Espera teclas, um sinal, uma das threads ou os programas, por no máximo `limit`.
+    pub fn wait(&mut self, limit: Option<Duration>, bells: &[&Bell], programs: &[Wait]) -> io::Result<Woke> {
         // arredonda para cima: acordar antes da hora só gastaria outra volta
         let ms = limit.map_or(-1, |t| t.as_micros().div_ceil(1000) as i32);
         let entry = |fd: RawFd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-        let mut fds = vec![entry(0), entry(self.signals.as_raw_fd()), entry(diff.map_or(-1, |bell| bell.0.as_raw_fd()))];
+        let mut fds = vec![entry(0), entry(self.signals.as_raw_fd())];
+        fds.extend(bells.iter().map(|bell| entry(bell.0.as_raw_fd())));
+        let first = fds.len();
         fds.extend(programs);
         // SAFETY: `fds` é um vetor local.
         if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) } < 0 {
@@ -291,8 +300,8 @@ impl Events {
         Ok(Woke {
             keys: ready(&fds[0]),
             signal: ready(&fds[1]),
-            diff: ready(&fds[2]),
-            programs: fds[3..].iter().map(|fd| (ready(fd), fd.revents & libc::POLLOUT != 0)).collect(),
+            bell: fds[2..first].iter().any(ready),
+            programs: fds[first..].iter().map(|fd| (ready(fd), fd.revents & libc::POLLOUT != 0)).collect(),
         })
     }
 }
@@ -448,6 +457,11 @@ pub fn paste() -> Option<String> {
 /// O programa que este caminho abre, se ele existe e é executável.
 pub fn executable(path: &Path) -> Option<PathBuf> {
     path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).then(|| path.to_path_buf())
+}
+
+/// Cria a pasta, com as de cima, só para você.
+pub fn private_dir(path: &Path) -> io::Result<()> {
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path)
 }
 
 /// Pasta existente, já resolvida.

@@ -1127,7 +1127,8 @@ impl Session<'_> {
         let ids = self.room.shell_ids();
         let shells = self.room.shells().map(|(_, term)| term);
         let programs: Vec<_> = std::iter::once(&self.room.harness).chain(shells).map(Term::waits).collect();
-        let woke = self.events.wait(wait, self.room.diff.as_ref().and_then(Diff::bell), &programs)?;
+        let bells: Vec<_> = self.room.diff.iter().filter_map(Diff::bell).collect();
+        let woke = self.events.wait(wait, &bells, &programs)?;
         for (pane, (_, write)) in self.room.panes().into_iter().zip(&woke.programs) {
             if *write {
                 self.room.pane_mut(pane).flush();
@@ -1137,7 +1138,7 @@ impl Session<'_> {
         Ok(Ready {
             keys: woke.keys,
             signal: woke.signal,
-            diff: woke.diff,
+            diff: woke.bell,
             harness: read(0),
             shells: ids.into_iter().enumerate().filter(|(i, _)| read(i + 1)).map(|(_, id)| id).collect(),
         })

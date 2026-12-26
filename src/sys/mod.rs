@@ -31,7 +31,8 @@ pub struct Woke {
     pub keys: bool,
     /// Um programa terminou, a janela mudou de tamanho ou pediram para fechar.
     pub signal: bool,
-    pub diff: bool,
+    /// Uma das threads tem algo pronto.
+    pub bell: bool,
     /// Na ordem dos programas pedidos: dá para ler, dá para escrever.
     pub programs: Vec<(bool, bool)>,
 }
