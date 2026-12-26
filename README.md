@@ -3,8 +3,9 @@
 </p>
 
 <p align="center">
-  <b>Seus projetos e a sua IA de terminal, na mesma janela.</b><br>
-  Digite <code>dev</code>, escolha o projeto e comece, com o git diff e um shell ao lado.
+  <b>Troque de projeto na velocidade do terminal.</b><br>
+  Um comando abre o projeto com a sua IA. O git diff e o shell ficam a uma tecla.<br>
+  Feito em Rust, para desenvolvedores que não querem perder tempo.
 </p>
 
 <p align="center">
@@ -20,6 +21,10 @@
 </picture>
 
 Funciona com o **Claude Code**, o **Codex**, o **Kiro** ou qualquer outro comando de terminal.
+
+## Por que existe
+
+Eu passo o dia no Claude Code, trocando de projeto, e só queria fazer isso rápido. O que testei vinha com telas e recursos demais. Então fiz o devtator para resolver essa dor e nada além: abrir o projeto, ver o que a IA mudou e seguir trabalhando.
 
 ## Instalar
 
@@ -39,13 +44,13 @@ Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desi
 
 ## Recursos
 
+- **Rápido e leve:** abre em milissegundos e usa cerca de 4 MB de memória, fora a IA. É um binário só, de menos de 2 MB.
 - **Busca:** digite parte do nome e abra o projeto, mesmo que ele esteja dentro de outras pastas.
 - **Conversas recentes:** volte para uma conversa do Claude Code com um `Enter`.
 - **Git diff ao lado:** veja o que a IA mudou, com o código colorido e o trecho exato em destaque.
 - **Terminais divididos:** o seu shell na pasta do projeto, quantos precisar.
 - **Uso do Claude à vista:** o contexto da conversa e os limites do plano, com a hora em que zeram.
 - **Temas:** seis, em versão escura e clara, que pintam a tela inteira.
-- **Leve:** um binário de menos de 2 MB, feito em Rust.
 
 | Busca | Terminais divididos |
 |---|---|
