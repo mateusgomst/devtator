@@ -1,10 +1,13 @@
 //! Campo de texto com cursor e as sugestões de pasta. Usado nas opções e na primeira vez.
 
+use std::path::is_separator;
+
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::text::Line;
 
 use crate::config;
 use crate::search::fuzzy;
+use crate::sys;
 use crate::theme::Theme;
 
 /// Campo de texto com cursor e as teclas de edição do terminal.
@@ -26,7 +29,7 @@ pub fn erases_word(key: KeyEvent) -> bool {
 }
 
 fn is_sep(c: char) -> bool {
-    c == '/' || c == ' '
+    is_separator(c) || c == ' '
 }
 
 impl TextInput {
@@ -72,7 +75,7 @@ impl TextInput {
 
     /// Teclas de edição. Devolve true se a tecla foi tratada.
     pub fn key(&mut self, key: KeyEvent) -> bool {
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let ctrl = holds_ctrl(key);
         let len = self.len();
         match key.code {
             _ if erases_word(key) => {
@@ -114,12 +117,18 @@ impl TextInput {
     }
 }
 
+/// O Ctrl está apertado? O AltGr não conta: ele escreve letras.
+pub fn holds_ctrl(key: KeyEvent) -> bool {
+    let altgr = sys::ALTGR_IS_CTRL_ALT && key.modifiers.contains(KeyModifiers::ALT);
+    key.modifiers.contains(KeyModifiers::CONTROL) && !altgr
+}
+
 /// Trecho do caminho onde está o cursor: de depois da `/` anterior até a próxima `/`.
 fn segment(input: &TextInput) -> (usize, usize) {
     let c = input.chars();
     let cur = input.cursor;
-    let start = c[..cur].iter().rposition(|&ch| ch == '/').map_or(0, |i| i + 1);
-    let end = c[cur..].iter().position(|&ch| ch == '/').map_or(c.len(), |i| cur + i);
+    let start = c[..cur].iter().rposition(|&ch| is_separator(ch)).map_or(0, |i| i + 1);
+    let end = c[cur..].iter().position(|&ch| is_separator(ch)).map_or(c.len(), |i| cur + i);
     (start, end)
 }
 
@@ -149,7 +158,7 @@ pub fn completion(input: &TextInput) -> Option<(String, String)> {
     if typed.is_empty() || input.cursor != input.len() {
         return None;
     }
-    let (name, _) = suggestions(input).into_iter().find(|(n, _)| n.starts_with(&typed) && *n != typed)?;
+    let (name, _) = suggestions(input).into_iter().find(|(n, _)| config::begins(n, &typed) && *n != typed)?;
     let rest = name[typed.len()..].to_string();
     Some((name, rest))
 }
@@ -191,6 +200,25 @@ mod tests {
     fn press(input: &mut TextInput, code: KeyCode, ctrl: bool) {
         let mods = if ctrl { KeyModifiers::CONTROL } else { KeyModifiers::NONE };
         input.key(KeyEvent::new(code, mods));
+    }
+
+    /// No ABNT2 sem a tecla da `/`, ela é AltGr+Q.
+    #[cfg(windows)]
+    #[test]
+    fn altgr_escreve() {
+        let mut t = TextInput::new("C:".into());
+        t.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::CONTROL | KeyModifiers::ALT));
+        assert_eq!(t.text, "C:/");
+        press(&mut t, KeyCode::Char('q'), true);
+        assert_eq!(t.text, "C:/");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn completa_com_qualquer_maiuscula() {
+        let root = std::env::var("SystemRoot").unwrap().to_lowercase();
+        let done = completion(&TextInput::new(format!("{root}/SYSTEM3")));
+        assert_eq!(done.map(|(name, rest)| (name.to_lowercase(), rest)), Some(("system32".into(), "2".into())));
     }
 
     #[test]
