@@ -29,9 +29,11 @@ Referências: VS Code, Claude Code, Orca e Plannotator.
 12. **Pasta do diff** (atual): o diff de um repositório dentro da pasta aberta. Ver `specs/12-pasta-do-diff.md`.
 13. **Windows**: o mesmo devtator no Windows, com instalação de uma linha. Ver `specs/13-windows.md`.
 14. **Temas** (atual): cada tema com versão escura e clara, pintando a tela inteira. Ver `specs/14-temas.md`.
+15. **Tela de opções** (atual): tela inteira, com uma miniatura que mostra cada mudança. Ver `specs/15-tela-de-opcoes.md`.
 
 ## Depois (ideias, sem compromisso)
 
 - Abrir a pasta selecionada no VS Code por um atalho.
 - Abas de terminal.
 - Mais de um harness configurado, com escolha na hora.
+- Editar as cores do tema dentro das opções, e depois mais opções de sessão, busca e atalhos. Ver o fim de `specs/15-tela-de-opcoes.md`.

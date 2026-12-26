@@ -1,6 +1,6 @@
 # UI do devtator
 
-Versão: **v28**
+Versão: **v30**
 
 Prévia das telas: `docs/ui/preview.html` (abra no navegador e use o teclado). Artifact: https://claude.ai/artifact/5HcGuTvmQ3E9r9TRgBSGWh (privado; republicar sempre neste link).
 
@@ -26,7 +26,7 @@ Tudo nas cores do tema, sem caixa em volta, com uma coluna de até 68 colunas no
 - **Divisões**: linha entre o harness e o lado direito, outra deitada entre o diff e o terminal, e uma entre cada dois terminais, com uma parte grossa no meio. Todas abrem na metade. Arrastar ajusta, dois cliques voltam à metade. A do diff encosta embaixo do header ou no rodapé e continua à vista, para puxar de volta.
 - **Título da janela**: `devtator` nas telas e `projeto · devtator` dentro do harness. Ao sair, volta o título anterior.
 - **Menu**: por cima da tela apagada, com `options`, `help` e `quit`, pelo teclado ou pelo mouse. É o mesmo na busca e dentro do harness.
-- **Options**: caixa de tamanho fixo, com pasta base, pastas ocultas, harness, permissão, comando, aparência (tema, com uma amostra das cores, luz e cantos) e diff (modo, destaque e cores do código). As 3 linhas de baixo mostram a ajuda da opção, as sugestões de pasta ou uma amostra do diff. Em terminal baixo, a lista rola.
+- **Options**: a tela inteira, com nada apagado atrás e o mínimo de texto. As seções (busca, harness, aparência e diff) ficam numa linha em cima. Embaixo, as opções da seção e uma frase de ajuda, sempre no mesmo lugar. Ao lado, uma miniatura do devtator com um exemplo da parte onde a opção age. O tema tem um ponto para cada um, na cor dele. Com menos de 80 colunas sai a miniatura. Em terminal baixo, a lista rola.
 
 ## Temas
 
@@ -61,8 +61,9 @@ Um tema define 10 cores por versão: `bg`, `fg`, `accent`, `red`, `green`, `yell
 - Pouca coisa na tela: o campo, a lista e uma linha de teclas.
 - Toda tecla útil aparece na linha de teclas.
 - Opções salvas a cada mudança. Não existe passo de salvar.
+- Em options, `Tab` pula de seção, `/` procura uma opção e `r` volta ela ao padrão.
 - `Esc` abre o menu na busca (com texto digitado, limpa antes). Dentro do harness, `Esc` é dele e o menu abre com `F2`.
-- Mouse: vale no menu, em options (clicar no valor muda, no `‹` volta, fora da caixa fecha) e na sessão. Em cima do harness, o mouse é dele. Na busca, o clique abre a conversa ou a pasta, e a roda move a seleção. No terminal e no código do diff, arrastar seleciona e copia, e o botão direito abre o menu dele. Num programa que usa o mouse, a seleção pede `Ctrl`. No resto da tela, `Shift` + arrastar seleciona texto.
+- Mouse: vale no menu, em options (clicar no valor muda, no `‹` volta, no ponto troca o tema, na miniatura vai às opções daquela parte e no `‹` de cima sai) e na sessão. Em cima do harness, o mouse é dele. Na busca, o clique abre a conversa ou a pasta, e a roda move a seleção. No terminal e no código do diff, arrastar seleciona e copia, e o botão direito abre o menu dele. Num programa que usa o mouse, a seleção pede `Ctrl`. No resto da tela, `Shift` + arrastar seleciona texto.
 - Teclado: fica no harness ou no terminal. `F5` ou um clique troca, e o cursor aceso mostra quem está com ele. `Shift+F5` vai para o próximo terminal, `F6` abre o menu dele e `Shift+F3` troca a pasta do diff. Um clique no diff leva o teclado para ele, e os cursores apagam: `Ctrl+C` copia a seleção, e `↑` `↓` `PgUp` `PgDn` `Home` `End` rolam. Qualquer outra tecla, `F5` ou um clique volta para quem estava com ele.
 - `Ctrl+Backspace` apaga a palavra, no mesmo passo do `Ctrl+←`: na busca, nos campos, no Claude e no terminal (`bash`, `zsh`, PowerShell e `cmd`). Num programa aberto no terminal, como o `vim`, a tecla é dele.
 - Sair é uma escolha no menu: `quit`. `Ctrl+C` na busca abre o menu já nele, e `Ctrl+C` de novo sai.
@@ -72,6 +73,8 @@ Um tema define 10 cores por versão: `bg`, `fg`, `accent`, `red`, `green`, `yell
 
 | Versão | Mudança |
 |---|---|
+| v30 | Options com menos coisa: seções em cima, sem divisórias, um ponto por tema, uma frase de ajuda e uma miniatura só com o que muda |
+| v29 | Options vira uma tela inteira, com seções, todos os temas à vista e uma miniatura que muda na hora. `/` procura e `r` volta ao padrão. Sai a opção `cantos`: as caixas são sempre arredondadas |
 | v28 | A busca olha até 10 níveis de pastas, e a ajuda do menu diz isso. Pastas ocultas não aparecem mais: a opção `pastas ocultas`, em options, mostra |
 | v27 | Temas refeitos: 6, cada um com versão escura e clara, e a opção `luz` no lugar de `fundo`. O tema pinta a tela inteira, também o harness e os terminais. Uma seleção só (`▌` com fundo) em todas as listas, botões do header sem fundo quando fechados, linhas acesas em volta de quem está com o teclado e fundo próprio nas caixas. Erro, aviso e certo têm cor em todos os temas |
 | v26 | No Windows, a ajuda de `pasta base` e de `comando` fala do disco e do PowerShell. As telas são as mesmas, com os caminhos em `/` |

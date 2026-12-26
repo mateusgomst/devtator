@@ -93,7 +93,7 @@ pub struct Theme {
     pub accent: Color,
     /// Fundo da linha escolhida e do header.
     pub select: Color,
-    /// Fundo das caixas: options, help e o menu do terminal.
+    /// Fundo das caixas: help e o menu do terminal.
     pub raised: Color,
     /// Fundo do texto selecionado com o mouse.
     pub marked: Color,
@@ -131,8 +131,6 @@ pub struct Theme {
     /// O tema pinta a tela inteira, também a dos programas da sessão. Só o `terminal` não pinta.
     pub paints: bool,
     pub light: bool,
-    /// Vem da opção `rounded_corners`, não do arquivo do tema.
-    pub rounded: bool,
 }
 
 impl Theme {
@@ -204,7 +202,6 @@ impl Theme {
             paper: bg,
             paints: true,
             light,
-            rounded: true,
         }
     }
 
@@ -385,7 +382,7 @@ impl Theme {
     /// Caixa com a borda nesta cor.
     pub fn panel<'a>(&self, border: Color) -> Block<'a> {
         Block::bordered()
-            .border_type(if self.rounded { BorderType::Rounded } else { BorderType::Plain })
+            .border_type(BorderType::Rounded)
             .border_style(Style::new().fg(border))
     }
 
@@ -400,14 +397,6 @@ impl Theme {
     /// O nome de uma caixa, na borda de cima.
     pub fn name<'a>(&self, name: &'a str) -> Line<'a> {
         self.title(vec![self.strong(self.accent, name)])
-    }
-
-    /// Título na borda de cima, encostado à direita: ` texto ─`.
-    pub fn title_right<'a>(&self, spans: Vec<Span<'a>>) -> Line<'a> {
-        let mut out = vec![Span::raw(" ")];
-        out.extend(spans);
-        out.push(self.span(self.line, " ─"));
-        Line::from(out).right_aligned()
     }
 
     /// Dica de teclas, toda apagada: `enter abre   esc volta`.
@@ -503,16 +492,6 @@ impl Theme {
             false => Style::new().fg(self.fg),
         }
     }
-
-    /// Divisória `├───┤` sobre a borda da caixa, na linha `y`.
-    pub fn divider(&self, f: &mut Frame, rect: Rect, y: u16) {
-        let w = rect.width as usize;
-        if w < 2 {
-            return;
-        }
-        let line = format!("├{}┤", "─".repeat(w - 2));
-        f.render_widget(ratatui::widgets::Paragraph::new(self.span(self.line, line)), Rect { y, height: 1, ..rect });
-    }
 }
 
 /// Linha com `left` à esquerda e `right` encostado à direita em `width` colunas.
@@ -555,13 +534,6 @@ pub fn cut(s: &str, max: usize) -> String {
         out.push('…');
     }
     out
-}
-
-/// Texto em `n` colunas: cortado com `…` ou completado com espaços.
-pub fn pad(s: &str, n: usize) -> String {
-    let s = truncate(s, n);
-    let len = s.chars().count();
-    format!("{s}{}", " ".repeat(n.saturating_sub(len)))
 }
 
 // ---- mistura de cores ----
@@ -845,16 +817,31 @@ fn load(name: &str, light: bool) -> (Theme, Vec<String>) {
     (theme, warnings)
 }
 
-/// O tema da config, com a luz e os cantos escolhidos nela.
+/// O tema da config, com a luz escolhida nela.
 pub fn for_config(cfg: &config::Config) -> (Theme, Vec<String>) {
-    let light = match cfg.theme_light {
-        // o tema terminal não tem duas versões
-        Light::Auto if cfg.theme != TERMINAL => native().is_some_and(|n| is_light(n.bg)),
+    // o tema terminal não tem duas versões
+    load(&cfg.theme, cfg.theme != TERMINAL && lit(cfg.theme_light))
+}
+
+/// A versão que esta escolha usa é a clara? A automática segue o fundo do terminal.
+fn lit(light: Light) -> bool {
+    match light {
+        Light::Auto => native().is_some_and(|n| is_light(n.bg)),
         light => light == Light::Light,
-    };
-    let (mut theme, warnings) = load(&cfg.theme, light);
-    theme.rounded = cfg.rounded_corners;
-    (theme, warnings)
+    }
+}
+
+/// Um tema nas opções: o nome e a cor de destaque dele. No `terminal` ela depende do terminal: None.
+pub struct Swatch {
+    pub name: String,
+    pub accent: Option<Color>,
+}
+
+/// Todos os temas, na luz escolhida.
+pub fn swatches(light: Light) -> Vec<Swatch> {
+    let light = lit(light);
+    let accent = |name: &str| (name != TERMINAL).then(|| load(name, light).0.accent);
+    names().into_iter().map(|name| Swatch { accent: accent(&name), name }).collect()
 }
 
 /// Config de antes dos temas com duas versões: o nome que saiu vira o que ficou no lugar.
@@ -870,7 +857,7 @@ pub fn update(cfg: &mut config::Config) {
 }
 
 /// Nomes de todos os temas disponíveis: os que vêm com o app primeiro, depois os seus.
-pub fn names() -> Vec<String> {
+fn names() -> Vec<String> {
     let mut names: Vec<String> = BUILTIN.iter().map(|(n, _)| *n).chain([TERMINAL]).map(str::to_string).collect();
     let mut extra = Vec::new();
     for dir in dirs() {

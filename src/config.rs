@@ -82,7 +82,6 @@ pub struct Config {
     /// Saiu: `false` virou o tema `terminal`. Só é lida, por `theme::update`.
     #[serde(skip_serializing)]
     pub theme_background: Option<bool>,
-    pub rounded_corners: bool,
     pub diff_side_by_side: bool,
     pub diff_exact: bool,
     pub diff_colors: bool,
@@ -97,7 +96,6 @@ impl Default for Config {
             theme: theme::DEFAULT.to_string(),
             theme_light: Light::Auto,
             theme_background: None,
-            rounded_corners: true,
             diff_side_by_side: false,
             diff_exact: true,
             diff_colors: true,
@@ -113,7 +111,7 @@ pub struct OptionInfo {
 /// Cada opção do `Config` com a descrição dela.
 /// A descrição é um texto só: vira o comentário do arquivo e a ajuda da tela de opções.
 /// A primeira linha é a explicação, as outras são detalhes.
-pub static OPTIONS: [OptionInfo; 9] = [
+pub static OPTIONS: [OptionInfo; 8] = [
     OptionInfo {
         key: "base_dir",
         desc: if cfg!(windows) {
@@ -142,7 +140,6 @@ pub static OPTIONS: [OptionInfo; 9] = [
         key: "theme_light",
         desc: "Versão do tema: automática, escura ou clara.\nA automática segue o fundo do seu terminal.",
     },
-    OptionInfo { key: "rounded_corners", desc: "Cantos da caixa: arredondados (╭╮) ou retos (┌┐)." },
     OptionInfo {
         key: "diff_side_by_side",
         desc: "Antigo em cima e novo embaixo, ou um ao lado do outro.\nLado a lado precisa de 70 colunas.",
@@ -438,9 +435,9 @@ mod tests {
         for (light, name) in Light::ALL {
             assert_eq!(toml::Value::try_from(light).unwrap().as_str(), Some(name));
         }
-        // opção que não existe mais (max_recents, show_git_branch) é ignorada, não quebra a config
-        assert!(toml::from_str::<Config>("max_recents = 5\nshow_git_branch = true\n").is_ok());
-        assert!(toml::from_str::<Config>("rounded_corners = \"talvez\"").is_err());
+        // opção que não existe mais (max_recents, rounded_corners) é ignorada, não quebra a config
+        assert!(toml::from_str::<Config>("max_recents = 5\nrounded_corners = false\n").is_ok());
+        assert!(toml::from_str::<Config>("show_hidden = \"talvez\"").is_err());
     }
 
     #[cfg(unix)]
@@ -516,7 +513,7 @@ mod tests {
     fn grava_comentado_e_le_de_volta() {
         let c = Config {
             base_dir: "/tmp/com \"aspas\" e espaço".into(),
-            rounded_corners: false,
+            show_hidden: true,
             ..Config::default()
         };
         let text = render(&c).unwrap();

@@ -48,7 +48,7 @@ Cada um tem versão escura e clara.
 - **Seleção:** fundo e a marca `▌`, igual na busca, no diff, em options e no menu do terminal. As outras linhas da busca não apagam mais.
 - **Teclado:** as linhas em volta de quem está com ele ficam na cor de destaque.
 - **Header:** botão fechado não tem fundo. Só o que está à vista acende.
-- **Caixas:** options, help e o menu do terminal têm um fundo próprio, para se soltar da tela.
+- **Caixas:** help e o menu do terminal têm um fundo próprio, para se soltar da tela. As opções viraram uma tela inteira (`15-tela-de-opcoes.md`).
 - **Estado:** erro vermelho, aviso amarelo e certo verde, em todos os temas.
 
 Teclas, layout e textos não mudam.
