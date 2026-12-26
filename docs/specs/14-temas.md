@@ -122,8 +122,7 @@ Duas cópias iguais da v0.4.0 diferem em até 0,07 ms por tecla nesse teste. Em 
 - [x] Config e tema antigos continuam abrindo.
 - [x] Terminal que não responde abre em até 100 ms a mais, sem lixo na busca.
 - [x] Metas de velocidade medidas antes e depois.
-- [x] Testes no Linux.
-- [ ] Testes no Windows, na máquina do GitHub.
+- [x] Testes no Linux e no Windows, este na máquina do GitHub.
 
 ## Depois
 
