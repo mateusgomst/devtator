@@ -6,49 +6,55 @@ Prévia das telas: `docs/ui/preview.html` (abra no navegador e use o teclado). A
 
 ## Layout
 
-Tudo preto e branco, sem caixa em volta, com uma coluna de até 68 colunas no centro. Terminal estreito ou baixo troca o logo e as letras grandes por versões menores.
+Tudo nas cores do tema, sem caixa em volta, com uma coluna de até 68 colunas no centro. Terminal estreito ou baixo troca o logo e as letras grandes por versões menores.
 
-- **Logo**: DEVTATOR em blocos, do branco ao cinza, com um cursor piscando dentro do O e a versão embaixo.
+- **Logo**: DEVTATOR em blocos, da cor de destaque à das linhas, com um cursor piscando dentro do O e a versão embaixo.
 - **Primeira vez**: "meus projetos ficam em" (caminho com sugestão) e "e eu abro com" (`←` `→` troca), com o aviso de que ele pede permissão antes de agir. `START` grava e abre a busca. Volta a aparecer se a pasta base não existir mais.
-- **Busca**: em cima, o nome e a pasta atual. Embaixo, o campo numa linha normal, as últimas conversas e a lista de pastas. A selecionada fica branca, com `›`, e as outras apagam conforme se afastam. Letras encontradas ficam sublinhadas.
+- **Busca**: em cima, o nome e a pasta atual. Embaixo, o campo numa linha normal, as últimas conversas e a lista de pastas. A selecionada ganha um fundo e a marca `▌`, como em qualquer lista do devtator, e as outras continuam legíveis. Letras encontradas ficam sublinhadas, na cor de destaque.
 - **Continuar**: em cima das pastas, as 3 últimas conversas do Claude, com o nome, a pasta e há quanto tempo. A última já vem escolhida. Somem ao buscar, dentro de uma pasta e em terminal com menos de 20 linhas. Com menos de 66 colunas, a pasta sai da linha.
-- **Header**: a primeira linha dentro do harness. À esquerda, a etiqueta do projeto (pasta de cima apagada, nome em destaque, fundo na cor dele) e a branch. À direita, os botões `terminal F4`, `diff F3` e `menu F2`; o que está à vista fica branco. Some em terminal com menos de 8 linhas. Com menos de 76 colunas, os botões ficam sem a tecla. Com menos de 60, a etiqueta fica só com o nome.
-- **Uso do Claude**: na linha embaixo da caixa de texto dele, `contexto 42%   5h 9% zera em 2h40, às 16:00   7d 39% zera 23/12 às 11:00`. Só a porcentagem tem cor, em negrito: `usage_low`, `usage_high` a partir de 75% e `usage_full` a partir de 90%. Sem espaço, nesta ordem: sai o tempo que falta; ficam só os horários (`16:00` e `23/12 11:00`); o contexto sai.
+- **Header**: a primeira linha dentro do harness. À esquerda, a etiqueta do projeto (pasta de cima apagada, nome em destaque, fundo na cor dele) e a branch. À direita, os botões `terminal F4`, `diff F3` e `menu F2`; só o que está à vista acende, na cor de destaque. Some em terminal com menos de 8 linhas. Com menos de 76 colunas, os botões ficam sem a tecla. Com menos de 60, a etiqueta fica só com o nome.
+- **Uso do Claude**: na linha embaixo da caixa de texto dele, `contexto 42%   5h 9% zera em 2h40, às 16:00   7d 39% zera 23/12 às 11:00`. Só a porcentagem tem cor, em negrito: verde, amarela a partir de 75% e vermelha a partir de 90%. Sem espaço, nesta ordem: sai o tempo que falta; ficam só os horários (`16:00` e `23/12 11:00`); o contexto sai.
 - **Cor do projeto**: uma das 8 do tema, a menos usada na primeira vez, e a mesma em qualquer janela. Clicar na etiqueta troca.
 - **Terminal**: o seu shell na pasta do projeto, do lado direito, com uma coluna de margem. Com o diff aberto, os dois dividem o lado: diff em cima, terminal embaixo. Escondido com algo rodando, o botão ganha um ponto verde.
 - **Vários terminais**: a área do terminal se divide ao lado e embaixo, com a mesma linha fina das outras divisões. Cada um precisa de 10 colunas por 3 linhas; sem espaço, aparece só o que está com o teclado.
-- **Menu do terminal**: caixa pequena junto do ponteiro, com copiar, colar, dividir na vertical, dividir na horizontal, ampliar e fechar. O que não dá para usar fica apagado. Com algo rodando, fechar vira `fechar mesmo assim`, em `error`, e pede outro clique.
-- **Seleção**: inverte as cores do texto, como nos terminais. Fica só dentro do terminal onde começou.
+- **Menu do terminal**: caixa pequena junto do ponteiro, com copiar, colar, dividir na vertical, dividir na horizontal, ampliar e fechar. O que não dá para usar fica apagado. Com algo rodando, fechar vira `fechar mesmo assim`, em vermelho, e pede outro clique.
+- **Seleção do mouse**: fundo azul e uma cor de letra só. Fica só dentro do terminal onde começou.
 - **Pasta do diff**: a primeira linha do painel, apagada, com `▾`. Clicar abre um campo na mesma linha, sem lista: o resto do nome aparece apagado e `Tab` completa.
 - **Git diff**: ao lado do harness. Resumo, lista de arquivos (até 1/4 da altura) e, embaixo, o arquivo escolhido inteiro, com o código colorido e as mudanças no lugar delas: fundo verde na linha nova, vermelho na removida, e mais forte no pedaço exato que mudou. O nome fica preso em cima dele, sem o caminho, que está na lista. Abre um pouco antes da primeira mudança. A barra de rolagem marca onde estão as mudanças. Linha comprida quebra. Com menos de 76 colunas ocupa a tela toda.
 - **Diff lateral**: opção `modo`. O arquivo antigo fica à esquerda e o novo à direita, cada linha na altura da que ela era, com `╱╱╱` onde um lado não tem linha. Precisa de 70 colunas: o painel cresce até caber, ou ocupa a tela toda. Em terminal mais estreito e em arquivo todo novo, fica em sequência.
+- **Quem está com o teclado**: as linhas em volta dele ficam na cor de destaque, e o cursor dele fica aceso.
 - **Divisões**: linha entre o harness e o lado direito, outra deitada entre o diff e o terminal, e uma entre cada dois terminais, com uma parte grossa no meio. Todas abrem na metade. Arrastar ajusta, dois cliques voltam à metade. A do diff encosta embaixo do header ou no rodapé e continua à vista, para puxar de volta.
 - **Título da janela**: `devtator` nas telas e `projeto · devtator` dentro do harness. Ao sair, volta o título anterior.
 - **Menu**: por cima da tela apagada, com `options`, `help` e `quit`, pelo teclado ou pelo mouse. É o mesmo na busca e dentro do harness.
-- **Options**: caixa de tamanho fixo, com pasta base, pastas ocultas, harness, permissão, comando, aparência (tema, fundo e cantos) e diff (modo, destaque e cores do código). As 3 linhas de baixo mostram a ajuda da opção, as sugestões de pasta ou uma amostra do diff. Em terminal baixo, a lista rola.
+- **Options**: caixa de tamanho fixo, com pasta base, pastas ocultas, harness, permissão, comando, aparência (tema, com uma amostra das cores, luz e cantos) e diff (modo, destaque e cores do código). As 3 linhas de baixo mostram a ajuda da opção, as sugestões de pasta ou uma amostra do diff. Em terminal baixo, a lista rola.
 
 ## Temas
 
-Cada tema tem 34 cores:
-
-- Interface: `bg`, `fg`, `muted`, `line`, `accent`, `select`, `marked` (texto selecionado com o mouse), `ok`, `warn` e `error`.
-- Diff: `added` e `removed`, e os fundos `added_line`, `added_text`, `removed_line` e `removed_text`.
-- Uso do Claude: `usage_low`, `usage_high` e `usage_full`.
-- Código: `keyword`, `control`, `function`, `string`, `number`, `comment`, `type` e `variable`.
-- Projetos, no header: de `project_1` a `project_8`. O texto em cima delas usa a cor `bg`.
+Cada tema tem uma versão escura e uma clara. A opção `luz` escolhe: `automática` segue o fundo do terminal, `escura` e `clara` fixam. O tema pinta tudo, inclusive o fundo do harness e dos terminais.
 
 | Tema | Estilo |
 |---|---|
 | `devtator` | Padrão. Preto e branco, nos tons do Terminator |
-| `devtator-claro` | Claro, azul de editor |
-| `brasa` | Escuro quente, âmbar sobre marrom |
-| `floresta` | Escuro calmo, verde-água |
-| `papel` | Claro sépia, tinta cor de tijolo |
-| `meia-noite` | Escuro roxo, o mais próximo do btop |
-| `ciano` | Escuro, ciano frio. Era o `devtator` até a v7 |
+| `brasa` | Âmbar no escuro, papel e tijolo no claro |
+| `floresta` | Verde calmo, de pouco brilho |
+| `oceano` | Azul frio |
+| `meia-noite` | Roxo, o mais próximo do btop |
+| `terminal` | As cores do seu terminal, com o fundo dele, inclusive transparente. Não tem arquivo nem as duas versões |
 
-- Arquivos no repositório: `themes/*.toml`. O `.deb` instala em `/usr/share/devtator/themes/` e o binário embute os mesmos arquivos.
-- Tema próprio: copie um tema para `~/.config/devtator/themes/<nome>.toml`, mude as cores e escolha nas opções. Cor que faltar usa a do `devtator`, ou a do `devtator-claro` se o fundo do seu tema for claro.
+Um tema define 10 cores por versão: `bg`, `fg`, `accent`, `red`, `green`, `yellow`, `blue`, `purple`, `cyan` e `orange`. O devtator calcula as outras (`Theme::derive`, em `src/theme.rs`) e ajusta o que ficar difícil de ler:
+
+| O quê | Contraste mínimo |
+|---|---|
+| Texto | 7 |
+| Apagado, destaque, estados, código e projetos | 4,5 |
+| Número de linha, sugestão e o que não dá para usar | 3 |
+
+- **Destaque** (`accent`) é só para o que está escolhido, aberto ou com o teclado.
+- **Estados**: erro em `red`, aviso em `yellow` e certo em `green`.
+- **Programas da sessão**: o texto, o fundo e as 16 cores básicas viram os do tema. Cor exata passa como veio. Quem pergunta o fundo recebe o do tema.
+- Arquivos no repositório: `themes/*.toml`, embutidos no binário. O `.deb` também instala em `/usr/share/devtator/themes/`, para servir de modelo.
+- Tema próprio: copie um tema para `~/.config/devtator/themes/<nome>.toml`, mude as cores e escolha nas opções. Com uma versão só, ela vale nas duas luzes. Cor que faltar usa a do `devtator`. O formato antigo, de 35 cores sem versões, continua valendo.
+- Quem quiser fixar uma cor calculada escreve o nome dela na versão: `muted`, `line`, `select`, `marked`, `ok`, `warn`, `error`, `added`, `removed`, `added_line`, `added_text`, `removed_line`, `removed_text`, `keyword`, `control`, `function`, `string`, `number`, `comment`, `type`, `variable` e de `project_1` a `project_8`. Essa não é ajustada.
 
 ## Princípios de usabilidade
 
@@ -67,6 +73,7 @@ Cada tema tem 34 cores:
 | Versão | Mudança |
 |---|---|
 | v28 | A busca olha até 10 níveis de pastas, e a ajuda do menu diz isso. Pastas ocultas não aparecem mais: a opção `pastas ocultas`, em options, mostra |
+| v27 | Temas refeitos: 6, cada um com versão escura e clara, e a opção `luz` no lugar de `fundo`. O tema pinta a tela inteira, também o harness e os terminais. Uma seleção só (`▌` com fundo) em todas as listas, botões do header sem fundo quando fechados, linhas acesas em volta de quem está com o teclado e fundo próprio nas caixas. Erro, aviso e certo têm cor em todos os temas |
 | v26 | No Windows, a ajuda de `pasta base` e de `comando` fala do disco e do PowerShell. As telas são as mesmas, com os caminhos em `/` |
 | v25 | Um clique no diff leva o teclado para ele: `Ctrl+C` copia e as setas rolam |
 | v24 | O menu do terminal ganha ícone em todos os itens, e os de dividir viram `◫ dividir na vertical` e `⊟ dividir na horizontal`, como no Terminator |

@@ -72,6 +72,9 @@ pub const PLAIN_KEYS: bool = true;
 pub const ALTGR_IS_CTRL_ALT: bool = true;
 /// Quanto a saída de um programa pode demorar para chegar depois que ele terminou.
 pub const LATE: Duration = Duration::from_secs(1);
+/// O console responde algumas perguntas sozinho, antes de o terminal responder as outras: quanto esperar
+/// por elas depois da última.
+pub const REPLY_GAP: Duration = Duration::from_millis(20);
 
 pub fn modes() -> io::Result<Modes> {
     Ok(Modes)
@@ -580,6 +583,22 @@ pub fn read_tty() -> Option<Vec<u8>> {
         HALF.store(half, Ordering::Relaxed);
     }
     Some(String::from_utf16_lossy(&units).into_bytes())
+}
+
+/// Roda `ask` com o console entregando as respostas do terminal, e devolve ele como estava.
+pub fn with_replies(ask: impl FnOnce()) {
+    let Some(before) = mode(stdin()) else { return };
+    let raw = before & !(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT);
+    set_mode(stdin(), raw | ENABLE_VIRTUAL_TERMINAL_INPUT);
+    ask();
+    set_mode(stdin(), before);
+}
+
+/// O mesmo que `read_tty`, esperando no máximo `limit`. None também se nada chegou.
+pub fn read_within(limit: Duration) -> Option<Vec<u8>> {
+    // SAFETY: a entrada do console fica aberta enquanto o devtator roda.
+    let first = unsafe { WaitForSingleObject(stdin(), limit.as_micros().div_ceil(1000) as u32) };
+    if first == WAIT_OBJECT_0 { read_tty() } else { None }
 }
 
 // ---- a área de transferência ----

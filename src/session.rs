@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use ratatui::{Terminal, TerminalOptions, Viewport};
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{self, Event, KeyEventKind, MouseButton, MouseEventKind};
+use ratatui::crossterm::event::{Event, KeyEventKind, MouseButton, MouseEventKind};
 use ratatui::crossterm::terminal;
 use ratatui::layout::{Position, Rect};
 use ratatui::prelude::CrosstermBackend;
@@ -27,8 +27,8 @@ use crate::panes::{Cut, Id, Place, Shells};
 use crate::shell_menu::{self, Item, ShellMenu};
 use crate::sys::Keyboard;
 use crate::term::Term;
-use crate::theme::{Theme, cut, mix};
-use crate::{App, BLINK, clipboard, config, projects, sys, usage};
+use crate::theme::{CURSOR_BACK, Theme, cut, mix};
+use crate::{ask, App, BLINK, clipboard, config, projects, sys, usage};
 
 /// As teclas do devtator nos terminais comuns, no console do Linux e no protocolo novo de teclado.
 const F2: [&[u8]; 4] = [b"\x1bOQ", b"\x1b[12~", b"\x1b[[B", b"\x1b[Q"];
@@ -471,7 +471,7 @@ pub fn run(app: &mut App, dir: &Path, cmd: &str) -> io::Result<u8> {
     let size = terminal::size()?;
     let modes = sys::modes()?;
     let rows = size.1.saturating_sub((size.1 >= MIN_ROWS) as u16);
-    let harness = Term::open(&usage::watch(cmd, dir), dir, (size.0, rows), &modes)?;
+    let harness = Term::open(&usage::watch(cmd, dir, &app.theme), dir, (size.0, rows), &modes)?;
     let now = Instant::now();
     let long_ago = now.checked_sub(INFO_WAIT).unwrap_or(now);
     let mut session = Session {
@@ -541,7 +541,7 @@ impl Session<'_> {
     fn enter(&mut self) -> io::Result<()> {
         terminal::enable_raw_mode()?;
         sys::keyboard(Keyboard::Bytes);
-        let mut out = format!("\x1b[?1049h\x1b[2J{MOUSE_ON}{}", title(&self.label)).into_bytes();
+        let mut out = format!("\x1b[?1049h\x1b[2J{MOUSE_ON}{}{}", title(&self.label), self.app.theme.cursor()).into_bytes();
         out.extend(self.pane(self.typing).filter.apply());
         sys::write_out(&out)
     }
@@ -552,6 +552,7 @@ impl Session<'_> {
         if !self.lent {
             out.extend(self.pane(self.typing).filter.undo());
         }
+        out.extend(CURSOR_BACK.as_bytes());
         out.extend(b"\x1b>\x1b[0 q\x1b[0m\x1b[?25h\x1b[?1049l");
         let written = sys::write_out(&out);
         terminal::disable_raw_mode()?;
@@ -569,9 +570,25 @@ impl Session<'_> {
     }
 
     fn pane_mut(&mut self, pane: Pane) -> &mut Term {
-        match pane {
+        self.pane_and_theme(pane).0
+    }
+
+    fn pane_and_theme(&mut self, pane: Pane) -> (&mut Term, &Theme) {
+        let term = match pane {
             Pane::Shell(id) => self.shells.as_mut().and_then(|s| s.get_mut(id)).unwrap_or(&mut self.harness),
             Pane::Harness => &mut self.harness,
+        };
+        (term, &self.app.theme)
+    }
+
+    /// O tema mudou: o cursor muda junto, e os programas que pediram para saber escolhem as cores de novo.
+    fn new_theme(&mut self) {
+        for pane in self.panes() {
+            let (term, t) = self.pane_and_theme(pane);
+            if term.filter.wants_scheme() {
+                term.push(t.scheme());
+                term.flush();
+            }
         }
     }
 
@@ -627,7 +644,10 @@ impl Session<'_> {
     fn read(&mut self, pane: Pane) -> bool {
         let shown = self.area(&self.layout(), pane).is_some();
         let typing = self.typing == pane && !self.lent;
-        let heard = self.pane_mut(pane).read(typing, FRAME);
+        // com um menu aberto, quem lê o teclado é ele
+        let live = self.menu.is_none() && self.pop.is_none();
+        let (term, t) = self.pane_and_theme(pane);
+        let heard = term.read(typing, FRAME, t, live);
         if heard.asked {
             self.asked = Some((pane, Instant::now()));
         }
@@ -851,6 +871,11 @@ impl Session<'_> {
         out.draw(|f| {
             let t = &self.app.theme;
             let buf = f.buffer_mut();
+            if t.paints {
+                for cell in &mut buf.content {
+                    (cell.fg, cell.bg) = (t.fg, t.bg);
+                }
+            }
             if let (true, Some(area), Some(diff)) = (at.shows_diff(), at.diff, &mut self.diff) {
                 diff.draw(buf, t, Look::new(&self.app.config), area, self.hover == Spot::DiffPath);
             }
@@ -869,6 +894,14 @@ impl Session<'_> {
             }
             for line in &place.lines {
                 join(buf, line.rect, line.cut);
+            }
+            let typing = match self.typing {
+                _ if self.on_diff => at.diff,
+                Pane::Harness => Some(at.harness),
+                Pane::Shell(id) => place.panes.iter().find(|p| p.0 == id).map(|p| p.1),
+            };
+            if let Some(area) = typing {
+                edge(buf, t, area);
             }
             let mut cursor = None;
             let shells = self.shells.iter().flat_map(Shells::iter).map(|(id, term)| (Pane::Shell(id), term));
@@ -1107,12 +1140,14 @@ impl Session<'_> {
         bytes.extend(typed);
         // com o teclado em quem perguntou, a resposta já chega no lugar certo
         let asker = self.asked.filter(|(pane, when)| *pane != self.typing && when.elapsed() < REPLY_WAIT);
-        let (inputs, partial) = split_input(&bytes, asker.is_some());
+        let late = self.app.theme.paints && ask::is_late();
+        let (inputs, partial) = split_input(&bytes, asker.is_some() || late);
         self.partial = partial;
         for input in inputs {
             match input {
                 Input::Keys(keys) if self.diff_key(&keys) => {}
                 Input::Keys(keys) => self.press(&keys),
+                Input::Reply(bytes) if late && ask::is_color(&bytes) => {} // era do devtator
                 Input::Reply(bytes) => {
                     let term = self.pane_mut(asker.map_or(self.typing, |(pane, _)| pane));
                     term.push(&bytes);
@@ -1455,8 +1490,8 @@ impl Session<'_> {
     /// Teclado e mouse do que está aberto por cima.
     fn pop_input(&mut self) -> io::Result<()> {
         // com zero, o `use-dev-tty` do crossterm nem olha o teclado
-        while self.pop.is_some() && event::poll(Duration::from_millis(1))? {
-            let event = sys::read_event()?;
+        while self.pop.is_some() {
+            let Some(event) = ask::event(Duration::from_millis(1))? else { break };
             let diff = self.layout().diff.unwrap_or_default();
             self.dirty = true;
             match (&mut self.pop, event) {
@@ -1504,9 +1539,9 @@ impl Session<'_> {
     fn menu_input(&mut self) -> io::Result<()> {
         let menu_button = buttons(self.size.0, self.running)[0];
         // com zero, o `use-dev-tty` do crossterm nem olha o teclado
-        while event::poll(Duration::from_millis(1))? {
+        while let Some(event) = ask::event(Duration::from_millis(1))? {
             let Some(open) = &mut self.menu else { break };
-            let answer = match sys::read_event()? {
+            let answer = match event {
                 Event::Key(key) if key.kind == KeyEventKind::Press => open.menu.key(key, &self.app.config),
                 // o botão do header também fecha
                 Event::Mouse(ev)
@@ -1532,6 +1567,7 @@ impl Session<'_> {
                 Answer::Changed(cfg) => {
                     let result = self.app.save(cfg);
                     open.menu.saved(result);
+                    self.new_theme();
                 }
             }
         }
@@ -1574,15 +1610,15 @@ impl Header<'_> {
         let cols = buf.area.width;
         let bar = Rect { height: 1, ..buf.area };
         for pos in bar.positions() {
-            buf[pos].reset();
+            t.clear(&mut buf[pos]);
         }
-        buf.set_style(bar, Style::new().fg(t.fg).bg(t.select));
+        buf.set_style(bar, Style::new().bg(t.select));
         let paint = |buf: &mut Buffer, x: u16, width: u16, color: Color| {
             buf.set_style(Rect { x, y: 0, width, height: 1 }.intersection(bar), Style::new().bg(color));
         };
 
         let (parent, name, w) = tag(self.label, cols, self.running);
-        put(buf, 1, 0, t.span(mix(self.color, t.paper, 0.72), parent.to_string()));
+        put(buf, 1, 0, t.span(t.soft_on(self.color), parent.to_string()));
         put(buf, 1 + Span::raw(parent).width() as u16, 0, t.strong(t.paper, name));
         paint(buf, 0, w, if self.hover == Spot::Tag { mix(self.color, t.fg, 0.35) } else { self.color });
 
@@ -1601,13 +1637,18 @@ impl Header<'_> {
             let back = match (on, self.hover == Spot::Button(id)) {
                 (true, _) => t.accent,
                 (false, true) => t.line,
-                (false, false) => mix(t.select, t.fg, 0.09),
+                (false, false) => t.select,
             };
-            put(buf, x + 1, 0, t.strong(if on { t.paper } else { t.accent }, name));
+            put(buf, x + 1, 0, if on { t.strong(t.paper, name) } else { t.span(t.fg, name) });
             if name.starts_with('●') {
                 put(buf, x + 1, 0, t.span(t.added, "●"));
             }
-            put(buf, (x + w).saturating_sub(1 + key.len() as u16), 0, t.span(if on { t.line } else { t.muted }, key));
+            let color = match (on, back == t.line) {
+                (true, _) => t.soft_on(back),
+                (_, true) => t.fg,
+                _ => t.muted,
+            };
+            put(buf, (x + w).saturating_sub(1 + key.len() as u16), 0, t.span(color, key));
             paint(buf, x, w, back);
         }
     }
@@ -1627,7 +1668,7 @@ fn draw_split(buf: &mut Buffer, t: &Theme, x: u16, body: Rect, active: bool) {
     let middle = body.y + body.height / 2;
     for y in body.y..body.bottom() {
         let grip = y.abs_diff(middle) <= 2;
-        buf[(x, y)].reset();
+        t.clear(&mut buf[(x, y)]);
         put(buf, x, y, t.span(split_color(t, active, grip), if grip { "┃" } else { "│" }));
     }
 }
@@ -1637,10 +1678,23 @@ fn draw_bar(buf: &mut Buffer, t: &Theme, bar: Rect, active: bool) {
     let middle = bar.x + bar.width / 2;
     for x in bar.x..bar.right() {
         let grip = (middle.saturating_sub(GRIP)..middle + GRIP).contains(&x);
-        buf[(x, bar.y)].reset();
+        t.clear(&mut buf[(x, bar.y)]);
         put(buf, x, bar.y, t.span(split_color(t, active, grip), if grip { "━" } else { "─" }));
     }
     join(buf, bar, Cut::Below);
+}
+
+/// Acende as linhas em volta de quem está com o teclado.
+fn edge(buf: &mut Buffer, t: &Theme, area: Rect) {
+    let (left, right) = (area.x.wrapping_sub(1), area.right());
+    let sides = (area.y..area.bottom()).flat_map(|y| [(left, y), (right, y)]);
+    let ends = (area.x..area.right()).chain([left, right]).flat_map(|x| [(x, area.y.wrapping_sub(1)), (x, area.bottom())]);
+    for at in sides.chain(ends) {
+        let Some(cell) = buf.cell_mut(at) else { continue };
+        if "│┃─━├┤┠┨┬┴┯┷┼".contains(cell.symbol()) {
+            cell.set_fg(t.accent);
+        }
+    }
 }
 
 /// Emenda as pontas de uma linha com as que ela encosta.
@@ -1808,6 +1862,25 @@ mod tests {
             let at = layout((100, 30), Open { bar, ..BOTH }).bar.unwrap().y - 1;
             assert_eq!(at, y.clamp(MIN_DIFF_ROWS, 28 - MIN_SHELL_ROWS)); // a barra fica embaixo do ponteiro
         }
+    }
+
+    /// A divisão em pé e a barra ficam acesas só do lado de quem está com o teclado.
+    #[test]
+    fn as_linhas_mostram_quem_tem_o_teclado() {
+        let t = crate::theme::for_config(&config::Config::default()).0;
+        let lit = |area: Rect| {
+            let mut buf = Buffer::empty(Rect::new(0, 0, 100, 30));
+            draw_split(&mut buf, &t, 50, Rect::new(0, 1, 50, 29), false);
+            draw_bar(&mut buf, &t, Rect::new(51, 15, 49, 1), false);
+            edge(&mut buf, &t, area);
+            let on = |x, y| buf[(x, y)].fg == t.accent;
+            // a divisão em cima, a divisão embaixo e a barra
+            (on(50, 5), on(50, 25), on(80, 15), buf.content.iter().filter(|c| c.fg == t.accent).count())
+        };
+        assert_eq!(lit(Rect::new(0, 1, 50, 29)), (true, true, false, 29)); // o harness
+        assert_eq!(lit(Rect::new(51, 1, 49, 14)), (true, false, true, 64)); // o diff
+        assert_eq!(lit(Rect::new(51, 16, 49, 14)), (false, true, true, 64)); // o terminal
+        assert_eq!(lit(Rect::new(0, 0, 100, 30)).3, 0); // sozinho não há linha em volta
     }
 
     #[test]

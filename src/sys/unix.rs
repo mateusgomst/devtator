@@ -14,6 +14,7 @@ use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{self, Event};
+use ratatui::crossterm::terminal;
 pub use libc::{SIGCONT, SIGHUP, SIGKILL, SIGSTOP, SIGTERM};
 use signal_hook::consts::{SIGCHLD, SIGWINCH};
 
@@ -39,6 +40,8 @@ pub const PLAIN_KEYS: bool = false;
 pub const ALTGR_IS_CTRL_ALT: bool = false;
 /// Quanto a saída de um programa pode demorar para chegar depois que ele terminou.
 pub const LATE: Duration = Duration::ZERO;
+/// O terminal responde na ordem em que foi perguntado: depois da última resposta não vem mais nada.
+pub const REPLY_GAP: Duration = Duration::ZERO;
 
 // ---- o pseudo-terminal ----
 
@@ -348,6 +351,26 @@ pub fn read_tty() -> Option<Vec<u8>> {
     // SAFETY: a leitura respeita o tamanho de `buf`.
     let n = unsafe { libc::read(0, buf.as_mut_ptr().cast(), buf.len()).max(0) as usize };
     (n > 0).then(|| buf[..n].to_vec())
+}
+
+/// Roda `ask` com o terminal mandando cada byte na hora, e devolve ele como estava.
+pub fn with_replies(ask: impl FnOnce()) {
+    let raw = terminal::is_raw_mode_enabled().unwrap_or(false);
+    if raw || terminal::enable_raw_mode().is_ok() {
+        ask();
+    }
+    if !raw {
+        let _ = terminal::disable_raw_mode();
+    }
+}
+
+/// O mesmo que `read_tty`, esperando no máximo `limit`. None também se nada chegou.
+pub fn read_within(limit: Duration) -> Option<Vec<u8>> {
+    let mut tty = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
+    // para cima: com o tempo no fim, zero voltaria sem esperar
+    let ms = limit.as_micros().div_ceil(1000) as libc::c_int;
+    // SAFETY: `tty` é local.
+    if unsafe { libc::poll(&mut tty, 1, ms) } > 0 { read_tty() } else { None }
 }
 
 // ---- a área de transferência ----

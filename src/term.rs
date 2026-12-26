@@ -327,7 +327,8 @@ impl Term {
 
     /// Lê tudo o que o programa já escreveu, por no máximo `limit`. `typing`: o teclado é dele, então
     /// os ajustes que ele pede valem já. Senão, ficam guardados no filtro.
-    pub fn read(&mut self, typing: bool, limit: Duration) -> Heard {
+    /// `live`: a resposta de uma pergunta ao terminal de verdade chega até o programa.
+    pub fn read(&mut self, typing: bool, limit: Duration, t: &Theme, live: bool) -> Heard {
         let start = Instant::now();
         let mut buf = [0; 1 << 16];
         let mut heard = Heard::default();
@@ -347,10 +348,13 @@ impl Term {
                                 drop(sys::write_out(bytes));
                             }
                         }
-                        Part::Question(bytes) => {
-                            heard.asked = true;
-                            drop(sys::write_out(bytes));
-                        }
+                        Part::Question(bytes) => match t.answer(bytes, live).or_else(|| instead(bytes, live)) {
+                            Some(reply) => typed.extend(reply),
+                            None => {
+                                heard.asked = true;
+                                drop(sys::write_out(bytes));
+                            }
+                        },
                         Part::AskCursor => {
                             let (y, x) = emulator.screen().cursor_position();
                             typed.extend(format!("\x1b[{};{}R", y + 1, x + 1).bytes());
@@ -385,7 +389,7 @@ impl Term {
 
     /// Copia a tela para `area`, que ainda está em branco.
     pub fn draw(&self, buf: &mut Buffer, t: &Theme, area: Rect) {
-        copy_screen(self.screen(), buf, area);
+        copy_screen(self.screen(), buf, t, area);
         let Some((start, end)) = self.selection.as_ref().and_then(Selection::range) else { return };
         let area = area.intersection(buf.area);
         let up = self.screen().scrollback() as i32;
@@ -397,6 +401,12 @@ impl Term {
             }
         }
     }
+}
+
+/// `ESC [ c`: que terminal é você? O Claude manda ela depois de perguntar o fundo, e só troca as cores
+/// quando as duas respostas chegam. Com um menu aberto a do terminal se perderia nele.
+fn instead(question: &[u8], live: bool) -> Option<Vec<u8>> {
+    (!live && matches!(question, b"\x1b[c" | b"\x1b[0c")).then(|| b"\x1b[?62;22c".to_vec())
 }
 
 /// Devolve ao histórico as linhas que o emulador puxou para a tela que cresceu: o ConPTY vai desenhar
@@ -548,12 +558,14 @@ fn mouse_bytes(mode: MouseProtocolMode, encoding: MouseProtocolEncoding, b: u16,
     }
 }
 
-fn copy_screen(screen: &vt100::Screen, buf: &mut Buffer, area: Rect) {
+fn copy_screen(screen: &vt100::Screen, buf: &mut Buffer, t: &Theme, area: Rect) {
     let color = |c: vt100::Color| match c {
         vt100::Color::Default => Color::Reset,
         vt100::Color::Idx(i) => Color::Indexed(i),
         vt100::Color::Rgb(r, g, b) => Color::Rgb(r, g, b),
     };
+    // células vizinhas quase sempre têm as mesmas cores: a conta só é feita quando elas mudam
+    let mut last = ((vt100::Color::Default, vt100::Color::Default), t.program(Color::Reset, Color::Reset));
     let area = area.intersection(buf.area);
     for y in 0..area.height {
         let cells = row_mut(buf, area.x, area.y + y, area.width);
@@ -565,7 +577,11 @@ fn copy_screen(screen: &vt100::Screen, buf: &mut Buffer, area: Rect) {
             if !text.is_empty() && text != " " && fits {
                 out.set_symbol(text);
             }
-            (out.fg, out.bg) = (color(cell.fgcolor()), color(cell.bgcolor()));
+            let own = (cell.fgcolor(), cell.bgcolor());
+            if own != last.0 {
+                last = (own, t.program(color(own.0), color(own.1)));
+            }
+            (out.fg, out.bg) = last.1;
             let mut set = |on: bool, flag: Modifier| {
                 if on {
                     out.modifier |= flag;
@@ -717,6 +733,26 @@ mod tests {
         }
     }
 
+    /// Fora do tema `terminal`, nada fica com a cor do terminal de verdade: nem o que o programa deixou em
+    /// branco, nem as cores básicas.
+    #[test]
+    fn o_tema_pinta_o_programa_inteiro() {
+        let t = crate::theme::for_config(&crate::config::Config::default()).0;
+        let e = wrote("oi \x1b[31mruim\x1b[0m\r\n\x1b[44mazul\x1b[0m\r\n\x1b[38;2;1;2;3mx");
+        let area = Rect::new(0, 0, 10, 4);
+        let mut buf = Buffer::empty(area);
+        e.draw(&mut buf, &t, area);
+        assert!(buf.content.iter().all(|c| matches!((c.fg, c.bg), (Color::Rgb(..), Color::Rgb(..)))));
+        assert_eq!((buf[(0, 0)].fg, buf[(9, 3)].bg, buf[(3, 0)].fg), (t.fg, t.bg, t.error));
+        assert_eq!(buf[(0, 2)].fg, Color::Rgb(1, 2, 3)); // cor exata passa como veio
+
+        let mut own = t.clone();
+        own.paints = false;
+        let mut buf = Buffer::empty(area);
+        e.draw(&mut buf, &own, area);
+        assert_eq!((buf[(0, 0)].bg, buf[(3, 0)].fg), (Color::Reset, Color::Indexed(1)));
+    }
+
     #[test]
     fn seleciona_e_copia() {
         let area = Rect::new(5, 2, 10, 4); // a célula (0, 0) dele é a (5, 2) da janela
@@ -772,9 +808,10 @@ mod tests {
         for i in 0..44 {
             e.process(format!("\x1b[{};1H\x1b[38;2;{i};90;200mlinha {i} \x1b[1m{}", i + 1, "texto ".repeat(12)).as_bytes());
         }
+        let theme = crate::theme::for_config(&crate::config::Config::default()).0;
         let mut buf = Buffer::empty(Rect::new(0, 0, 180, 45));
         let start = Instant::now();
-        (0..2000).for_each(|_| copy_screen(e.screen(), &mut buf, Rect::new(0, 1, 90, 44)));
+        (0..2000).for_each(|_| copy_screen(e.screen(), &mut buf, &theme, Rect::new(0, 1, 90, 44)));
         println!("copiar a tela de um programa {:9.1} µs", start.elapsed().as_secs_f64() * 1e6 / 2000.0);
     }
 }

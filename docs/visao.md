@@ -27,7 +27,8 @@ Referências: VS Code, Claude Code, Orca e Plannotator.
 10. **Uso do Claude**: contexto e limites do plano embaixo da caixa de texto. Ver `specs/10-uso-do-claude.md`.
 11. **Dividir o terminal** (atual): seleção, menu do botão direito e vários terminais na tela. Ver `specs/11-dividir-terminal.md`.
 12. **Pasta do diff** (atual): o diff de um repositório dentro da pasta aberta. Ver `specs/12-pasta-do-diff.md`.
-13. **Windows** (atual): o mesmo devtator no Windows, com instalação de uma linha. Ver `specs/13-windows.md`.
+13. **Windows**: o mesmo devtator no Windows, com instalação de uma linha. Ver `specs/13-windows.md`.
+14. **Temas** (atual): cada tema com versão escura e clara, pintando a tela inteira. Ver `specs/14-temas.md`.
 
 ## Depois (ideias, sem compromisso)
 
