@@ -481,7 +481,7 @@ function logo(x,y){
   const big=cols>=74, art=big?LOGO:word('devtator');
   art.forEach((l,r)=>[...l].forEach((c,j)=>{if(c!==' ')put(x+j,y+r,c,big?(c==='█'?FADE[r]:LINE):['#ffffff','#c3c5ca','#8a8e96'][r])}));
   if(big&&eye){put(x+EYE,y+2,'▄',WHITE);put(x+EYE,y+3,'▀',WHITE)}
-  put(x+art[0].length-7,y+art.length,'v0.1.0',WHITE,{w:1,i:1});
+  put(x+art[0].length-7,y+art.length,'v0.4.0',WHITE,{w:1,i:1});
   return y+art.length;
 }
 const logoW=()=>cols>=74?LOGO[0].length:word('devtator')[0].length;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gera as imagens do README (docs/img/*.png) a partir da prévia das telas, com o Firefox.
-# Rode depois de mudar docs/ui/preview.html.
+# Rode depois de mudar docs/ui/preview.html ou a versão no Cargo.toml, que aparece embaixo do logo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -8,6 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p docs/img
 width=1040
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
 # $1 = nome da imagem, $2 = linhas do terminal, $3 = o que fazer na prévia antes da foto
 shot() {
@@ -15,7 +16,7 @@ shot() {
     mkdir -p "$dir/profile"
     # sem o cursor piscando: a foto sai sempre igual
     echo 'user_pref("ui.prefersReducedMotion", 1);' > "$dir/profile/user.js"
-    page=$(< docs/ui/preview.html)
+    page=$(sed "s/'v[0-9][0-9.]*'/'v$version'/" docs/ui/preview.html)
     page=${page/<\/style>/'main{max-width:none;padding:0}main>:not(#win){display:none}'"#win{border:0;width:${width}px;transform:scale(2);transform-origin:0 0}</style><script>devicePixelRatio=2</script>"}
     page=${page/%$'}\n</script>\n</body>\n</html>'/"rows=$2;$3"$'\n}\n</script>\n</body>\n</html>'}
     printf '%s' "$page" > "$dir/page.html"
@@ -28,5 +29,6 @@ shot() {
 shot primeira-vez 33 "go('inicio')" &
 shot busca 28 "go('lista')" &
 shot sessao 38 "go('claude');toggle();tterm();run('git status');splitT(1);run('npm run dev');tl.push(['','GET /frete 200 em 9 ms',MUTED]);focus='claude';hsp=.7;top=12" &
+shot dividir 28 "go('claude');tterm();run('git status');splitT(1);run('npm run dev');tl.push(['','GET /frete 200 em 9 ms',MUTED]);splitT(0);key('F6')" &
 shot menu 33 "go('claude');key('F2')" &
 wait

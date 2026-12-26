@@ -16,30 +16,32 @@
 
 ![Sessão do devtator: o Claude Code à esquerda, o git diff e o terminal à direita](docs/img/sessao.png)
 
-O devtator é um launcher de terminal para o **Claude Code**, o **Codex**, o **Kiro** ou qualquer outro comando. Ele nasceu da minha necessidade, e da de outros desenvolvedores, de trocar de projeto o dia todo sem `cd`, sem perder a conversa e sem abrir outra janela para ver o que mudou.
+O devtator é um launcher de terminal para o **Claude Code**, o **Codex**, o **Kiro** ou qualquer outro comando, no **Linux** e no **Windows**. Ele nasceu da minha necessidade, e da de outros desenvolvedores, de trocar de projeto o dia todo sem `cd`, sem perder a conversa e sem abrir outra janela para ver o que mudou.
 
 ## Instalar
 
-No Linux (x86_64):
+**Linux** (x86_64):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mateusgomst/devtator/main/install.sh | sh
 ```
 
-No Windows 10 (1809 ou mais novo) e 11, no PowerShell:
+**Windows** 10 (1809 ou mais novo) e 11, no PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/mateusgomst/devtator/main/install.ps1 | iex
 ```
 
-Depois é só abrir com `dev`. Para atualizar, rode o mesmo comando. No Windows, veja também o [passo a passo](#windows-passo-a-passo).
-
-O script instala o `.deb` no Debian, no Ubuntu e derivados. Nas outras distros, põe o binário em `~/.local/bin`. No Windows, em `%LOCALAPPDATA%\Programs\devtator`, sem pedir administrador.
+Depois é só abrir com `dev`. Para atualizar, rode o mesmo comando.
 
 <details>
-<summary>Instalar o <code>.deb</code> à mão, ou desinstalar</summary>
+<summary><b>Linux:</b> onde ele fica, instalar o <code>.deb</code> à mão e desinstalar</summary>
 
-O link é sempre o da última versão:
+<br>
+
+O script instala o `.deb` no Debian, no Ubuntu e derivados. Nas outras distros, põe o binário em `~/.local/bin`.
+
+O link do `.deb` é sempre o da última versão:
 
 ```sh
 curl -fLO https://github.com/mateusgomst/devtator/releases/latest/download/devtator_amd64.deb
@@ -53,7 +55,25 @@ sudo dpkg -r devtator                      # Debian, Ubuntu e derivados
 rm ~/.local/bin/devtator ~/.local/bin/dev  # outras distros
 ```
 
-No Windows, apague a pasta e tire do `Path` a linha dela (veja [como abrir o `Path`](#pôr-no-path-à-mão)):
+</details>
+
+<details>
+<summary><b>Windows:</b> onde ele fica, o que fazer se o <code>dev</code> não abrir e desinstalar</summary>
+
+<br>
+
+O script põe o programa em `%LOCALAPPDATA%\Programs\devtator` e essa pasta no PATH do seu usuário. Não pede administrador. Prefira abrir pelo Windows Terminal.
+
+| O que acontece | O que fazer |
+|---|---|
+| `dev` não é reconhecido | Feche todos os terminais e abra um novo: os que já estavam abertos não enxergam o PATH novo. No VS Code, feche e abra o VS Code |
+| Abre outro programa | Você já tinha um `dev`, e o instalador não mexe nele. Use `devtator` |
+| `este terminal não é um console do Windows` | Acontece em alguns terminais do Git Bash. Use o Windows Terminal, ou `winpty devtator` |
+| `não encontrado no PATH`, embaixo da busca | Falta instalar a IA, ou o comando dela é outro: mude em `F2` → `options` |
+
+Para pôr a pasta no PATH à mão, aperte `Win+R` e abra `rundll32 sysdm.cpl,EditEnvironmentVariables`. Em `Path`, na lista de cima, acrescente `%USERPROFILE%\AppData\Local\Programs\devtator`.
+
+Para desinstalar, tire essa linha do `Path` e apague a pasta:
 
 ```powershell
 Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
@@ -61,92 +81,25 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 
 </details>
 
-### Windows, passo a passo
-
-1. Abra o menu Iniciar, digite `powershell` e aperte `Enter`. Não precisa ser como administrador.
-2. Cole o comando e aperte `Enter`:
-
-   ```powershell
-   irm https://raw.githubusercontent.com/mateusgomst/devtator/main/install.ps1 | iex
-   ```
-
-   Ele baixa o programa, confere o arquivo, põe em `%LOCALAPPDATA%\Programs\devtator` e **já acrescenta essa pasta ao PATH**, a lista de pastas onde o Windows procura os comandos. É por isso que o `dev` abre de qualquer lugar.
-3. Quando aparecer `Pronto. Abra com: dev`, o comando já funciona nessa janela. Os **outros terminais que já estavam abertos** não enxergam o PATH novo: feche todos e abra de novo, de preferência o Windows Terminal. No terminal do VS Code, feche e abra o VS Code.
-4. Digite:
-
-   ```powershell
-   dev
-   ```
-
-5. Na primeira vez, escolha a pasta onde ficam os seus projetos e a IA que você usa. Está pronto.
-
-Se você já tinha outro programa chamado `dev`, o instalador não mexe nele. Nesse caso, abra com `devtator`.
-
-#### Instalar pelo código
-
-Serve para testar uma versão que ainda não foi publicada. Precisa do [Git](https://git-scm.com) e do [Rust](https://rustup.rs), que no Windows pede também as ferramentas de C++ da Microsoft: o instalador dele oferece. No PowerShell:
-
-```powershell
-git clone https://github.com/mateusgomst/devtator
-cd devtator
-cargo build --release
-
-$pasta = "$env:LOCALAPPDATA\Programs\devtator"
-New-Item -ItemType Directory -Force $pasta
-Copy-Item target\release\devtator.exe "$pasta\devtator.exe"
-Copy-Item target\release\devtator.exe "$pasta\dev.exe"
-```
-
-Falta só pôr a pasta no PATH.
-
-#### Pôr no PATH à mão
-
-Só é preciso se você copiou o programa você mesmo, ou se o `dev` não abrir:
-
-1. Aperte `Win+R`, cole a linha abaixo e aperte `Enter`. Ela abre as variáveis de ambiente:
-
-   ```text
-   rundll32 sysdm.cpl,EditEnvironmentVariables
-   ```
-
-2. Na lista de cima, a do seu usuário, escolha `Path` e clique em **Editar**.
-3. Clique em **Novo** e cole:
-
-   ```text
-   %USERPROFILE%\AppData\Local\Programs\devtator
-   ```
-
-4. Clique em **OK** nas duas janelas, feche todos os terminais e abra um novo.
-
-#### O `dev` não abre?
-
-| O que acontece | O que fazer |
-|---|---|
-| `dev` não é reconhecido | Feche todos os terminais e abra um novo. Se continuar, [ponha no PATH à mão](#pôr-no-path-à-mão) |
-| Abre outro programa | `Get-Command dev` mostra qual é. Use `devtator` |
-| `este terminal não é um console do Windows` | Acontece em alguns terminais do Git Bash, conforme a versão e a configuração do Git. Use o Windows Terminal, ou `winpty devtator` |
-| `não encontrado no PATH`, embaixo da busca | Falta instalar a IA, ou o comando dela é outro: mude em `F2` → `options` |
-
 ## O que ele faz
 
 - **Acha o projeto na hora.** Digite parte do nome: a busca olha até 3 níveis de pastas.
 - **Continua de onde você parou.** As últimas conversas do Claude Code ficam no topo da lista.
 - **Mostra o que a IA mudou.** O git diff fica ao lado, com o código colorido e o trecho exato em destaque.
 - **Mostra quanto você já usou.** O contexto da conversa e os limites do plano do Claude Code, com o tempo que falta para zerar.
-- **Tem um terminal junto.** O seu shell, já na pasta do projeto, sem sair da conversa.
+- **Tem um terminal junto.** O seu shell, já na pasta do projeto, sem sair da conversa. Divida quando precisar de mais de um.
 - **Diz onde você está.** Cada projeto tem uma cor, a mesma em qualquer janela.
 - **É leve.** Um binário só, de menos de 2 MB, feito em Rust.
 
 ## Telas
 
-| Busca | Menu |
+| Busca | Terminais divididos |
 |---|---|
-| ![Busca com as últimas conversas e a lista de projetos](docs/img/busca.png) | ![Menu com options, help e quit](docs/img/menu.png) |
+| ![Busca com as últimas conversas e a lista de projetos](docs/img/busca.png) | ![Terminais divididos ao lado do Claude, com o menu de copiar, colar, dividir, ampliar e fechar](docs/img/dividir.png) |
 
-<p align="center">
-  <img src="docs/img/primeira-vez.png" alt="Primeira vez: onde ficam os projetos e com o que abrir" width="640"><br>
-  <em>Primeira vez: duas perguntas e está pronto.</em>
-</p>
+| Primeira vez: duas perguntas e está pronto | Menu |
+|---|---|
+| ![Primeira vez: onde ficam os projetos e com o que abrir](docs/img/primeira-vez.png) | ![Menu com options, help e quit](docs/img/menu.png) |
 
 ## Teclas
 
@@ -175,9 +128,15 @@ Só é preciso se você copiou o programa você mesmo, ou se o `dev` não abrir:
 
 O mouse também funciona: clique nos botões, role o diff e arraste as divisões. Numa pasta sem git, o diff abre o repositório de dentro que mudou por último, e um clique no caminho escolhe outro: digite o começo do nome e `Tab` completa. Arrastar no terminal ou no código do diff seleciona e copia.
 
-Para copiar no Linux, o devtator usa o `xclip` (X11) ou o `wl-clipboard` (Wayland). No Windows não precisa de nada.
+<details>
+<summary>O que muda em cada sistema</summary>
 
-No Windows, abra pelo Windows Terminal. O terminal da sessão é o PowerShell, ou o Git Bash se você abriu o devtator por ele. Para usar outro, defina a variável `SHELL` (ex.: `cmd`).
+<br>
+
+- **Linux:** para copiar, o devtator usa o `xclip` (X11) ou o `wl-clipboard` (Wayland).
+- **Windows:** copiar não precisa de nada. O terminal da sessão é o PowerShell, ou o Git Bash se você abriu o devtator por ele. Para usar outro, defina a variável `SHELL` (ex.: `cmd`).
+
+</details>
 
 ## Configurar
 
@@ -189,7 +148,7 @@ Tudo muda em `F2` → `options` e é salvo na hora em `~/.config/devtator/config
 
 ## Compilar do código
 
-Precisa do [Rust](https://rustup.rs) estável.
+Precisa do [Git](https://git-scm.com) e do [Rust](https://rustup.rs) estável. No Windows, o instalador do Rust oferece também as ferramentas de C++ da Microsoft, que são necessárias.
 
 ```sh
 git clone https://github.com/mateusgomst/devtator
@@ -202,9 +161,26 @@ cargo run --release
 Achou um problema ou tem uma ideia? [Abra uma issue](https://github.com/mateusgomst/devtator/issues). Para mudar o código:
 
 1. Combine a ideia numa issue. Funcionalidade nova começa por uma spec curta em [`docs/specs/`](docs/specs).
-2. Rode `cargo test` antes de abrir o pull request.
+2. Rode `cargo test` antes de abrir o pull request. O GitHub repete os testes no Linux e no Windows.
 
 A visão do projeto está em [`docs/visao.md`](docs/visao.md) e as telas em [`docs/ui.md`](docs/ui.md).
+
+## Quem faz
+
+<table>
+  <tr>
+    <td align="center" width="240">
+      <a href="https://github.com/mateusgomst"><img src="https://github.com/mateusgomst.png?size=160" width="80" alt="Foto de Mateus Gomes"><br><b>Mateus Gomes</b></a><br>
+      <sub>Criou o devtator e cuida dele</sub>
+    </td>
+    <td align="center" width="240">
+      <a href="https://github.com/Ron1cBR"><img src="https://github.com/Ron1cBR.png?size=160" width="80" alt="Foto de Ronaldo"><br><b>Ronaldo</b></a><br>
+      <sub>Trouxe o devtator para o <a href="https://github.com/mateusgomst/devtator/pull/2">Windows</a></sub>
+    </td>
+  </tr>
+</table>
+
+Obrigado a cada pessoa que ajuda. A próxima pode ser você: veja [como contribuir](#contribuir).
 
 ## Licença
 

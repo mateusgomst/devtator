@@ -34,7 +34,7 @@ download() {
 
 # tudo numa função: se o download deste script cair no meio, nada roda pela metade
 main() {
-    [ "$(uname -s)" = Linux ] || fail "por enquanto, só funciona no Linux"
+    [ "$(uname -s)" = Linux ] || fail "este script é só para o Linux. No Windows, veja no README o do PowerShell"
     case $(uname -m) in
         x86_64 | amd64) ;;
         *) fail "por enquanto, só há versão para x86_64. Dá para compilar do código" ;;

@@ -312,10 +312,10 @@ static RESIZED: AtomicBool = AtomicBool::new(false);
 /// o que fazer: o Windows encerra o devtator, os pseudo-terminais fecham junto e quem está neles é avisado.
 pub struct Events {
     size: (u16, u16),
-    /// Quando o tamanho foi conferido, o que deu, e se a última pergunta ficou sem conferir.
+    /// Quando o tamanho foi conferido, o que deu, e se algo acordou o loop depois disso.
     looked: Cell<Instant>,
     changed: Cell<bool>,
-    skipped: Cell<bool>,
+    pending: Cell<bool>,
 }
 
 /// Conferir o tamanho é uma conversa com o console. A cada volta do loop, com um programa escrevendo
@@ -324,8 +324,9 @@ const LOOK: Duration = Duration::from_millis(50);
 
 impl Events {
     pub fn new() -> io::Result<Self> {
+        RESIZED.store(false, Ordering::Relaxed); // o que mudou na busca já foi visto
         let looked = Cell::new(Instant::now());
-        Ok(Self { size: size(), looked, changed: Cell::new(false), skipped: Cell::new(false) })
+        Ok(Self { size: size(), looked, changed: Cell::new(false), pending: Cell::new(true) })
     }
 
     pub fn clear(&mut self) {
@@ -337,9 +338,8 @@ impl Events {
     }
 
     pub fn resized(&self) -> bool {
-        let recent = self.looked.get().elapsed() < LOOK;
-        self.skipped.set(recent);
-        if !recent {
+        if self.looked.get().elapsed() >= LOOK {
+            self.pending.set(false);
             self.looked.set(Instant::now());
             self.changed.set(self.size != size());
         }
@@ -362,7 +362,7 @@ impl Events {
         };
         let now = look(false);
         // antes de dormir sem prazo o tamanho tem que ter sido conferido
-        let limit = if self.skipped.get() { Some(limit.map_or(LOOK, |limit| limit.min(LOOK))) } else { limit };
+        let limit = if self.pending.get() { Some(limit.map_or(LOOK, |limit| limit.min(LOOK))) } else { limit };
         let ms = match limit {
             _ if now.signal || now.diff || now.programs.iter().any(|p| p.0) => 0,
             // arredonda para cima: acordar antes da hora só gastaria outra volta
@@ -371,7 +371,11 @@ impl Events {
         };
         let handles = [stdin(), wake_event()];
         // SAFETY: os dois handles valem até o fim do processo.
-        match unsafe { WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, ms) } {
+        let first = unsafe { WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, ms) };
+        if first != WAIT_TIMEOUT {
+            self.pending.set(true);
+        }
+        match first {
             WAIT_FAILED => Err(io::Error::other("o terminal fechou")),
             // o teclado é o primeiro da lista: se ele tem algo, é ele que volta
             first => Ok(look(first == WAIT_OBJECT_0)),
@@ -483,12 +487,16 @@ static HELD: AtomicBool = AtomicBool::new(false);
 /// O próximo evento do crossterm.
 pub fn read_event() -> io::Result<Event> {
     let event = event::read()?;
-    if let Event::Mouse(mouse) = &event {
-        match mouse.kind {
+    match &event {
+        Event::Mouse(mouse) => match mouse.kind {
             MouseEventKind::Down(_) => HELD.store(true, Ordering::Relaxed),
             MouseEventKind::Up(_) | MouseEventKind::Moved => HELD.store(false, Ordering::Relaxed),
             _ => {}
-        }
+        },
+        // com um menu aberto na sessão quem lê o aviso é o crossterm. Mesmo que o tamanho volte a ser
+        // igual, o que estava na tela se perdeu
+        Event::Resize(..) => RESIZED.store(true, Ordering::Relaxed),
+        _ => {}
     }
     Ok(event)
 }
@@ -844,6 +852,40 @@ mod tests {
         assert_eq!(paste().unwrap(), "ação 😀\r\nduas\r\nlinhas");
         assert!(copy(""));
         assert_eq!(paste().unwrap(), "");
+    }
+
+    /// Sem nada para fazer o loop dorme até alguém acordar ele. Já acordou 20 vezes por segundo, para
+    /// conferir o tamanho da janela, e um teste de tempo de processador não percebe isso.
+    #[test]
+    fn parado_nao_acorda() {
+        use std::sync::atomic::AtomicUsize;
+        use windows_sys::Win32::System::Console::{STD_INPUT_HANDLE, SetStdHandle};
+        use windows_sys::Win32::System::Threading::CreateEventW;
+        const ALONE: &str = "DEVTATOR_PARADO_SOZINHO";
+        static WOKE: AtomicUsize = AtomicUsize::new(0);
+        // noutro processo: a entrada trocada é de todos os testes
+        if std::env::var_os(ALONE).is_none() {
+            let mut test = std::process::Command::new(std::env::current_exe().unwrap());
+            let out = test.args(["--exact", "sys::windows::tests::parado_nao_acorda"]).env(ALONE, "1").output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+            return;
+        }
+        // SAFETY: um teclado em que ninguém digita. Vale até o fim deste processo.
+        unsafe { assert_ne!(SetStdHandle(STD_INPUT_HANDLE, CreateEventW(null(), 1, 0, null())), 0) };
+        std::thread::spawn(|| {
+            let mut events = Events::new().unwrap();
+            loop {
+                events.wait(None, None, &[]).unwrap();
+                WOKE.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        std::thread::sleep(Duration::from_secs(1));
+        let idle = WOKE.load(Ordering::Relaxed);
+        assert!(idle <= 2, "acordou {idle} vezes em 1 s parado");
+        // e continua acordando quando há por quê
+        wake();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(WOKE.load(Ordering::Relaxed) > idle, "não acordou com o aviso");
     }
 
     #[test]

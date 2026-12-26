@@ -1,0 +1,90 @@
+# Os testes no Linux e no Windows, a cada PR e na main. No Windows, também o instalador.
+name: testes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Testes
+        run: cargo test --release --locked
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static # como na publicação
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Testes
+        run: cargo test --release --locked
+
+  instalador:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal
+
+      # no PowerShell que vem com o Windows, como quem instala
+      - name: O instalador instala, atualiza e recusa um arquivo adulterado
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = 'devtator-windows-x86_64.zip'
+          New-Item -ItemType Directory pacote | Out-Null
+          Compress-Archive target/release/devtator.exe, LICENSE "pacote/$zip"
+          "$((Get-FileHash "pacote/$zip").Hash.ToLower())  $zip" | Set-Content pacote/SHA256SUMS
+          $server = Start-Process python -ArgumentList '-m http.server 8123 --bind 127.0.0.1 --directory pacote' -PassThru
+          Start-Sleep 3
+
+          $env:DEVTATOR_URL = 'http://127.0.0.1:8123'
+          $install = Get-Content -Raw -Encoding UTF8 install.ps1
+          $bin = "$env:LOCALAPPDATA\Programs\devtator"
+          $before = [Environment]::GetEnvironmentVariable('Path', 'User')
+          Invoke-Expression $install
+          Invoke-Expression $install # de novo: atualiza
+
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (@($path -split ';' | Where-Object { $_ -eq $bin }).Count -ne 1) { throw "o PATH ficou: $path" }
+          if ($before -and -not $path.StartsWith($before.TrimEnd(';'))) { throw "o PATH de antes se perdeu: $path" }
+          if ((Get-Command dev).Source -ne "$bin\dev.exe") { throw 'o dev não abre o devtator' }
+          $files = (Get-ChildItem $bin | ForEach-Object Name) -join ' '
+          if ($files -ne 'dev.exe devtator.exe') { throw "sobrou arquivo: $files" }
+
+          $good = (Get-FileHash "$bin\devtator.exe").Hash
+          Add-Content "pacote/$zip" 'x'
+          $refused = $false
+          try { Invoke-Expression $install } catch { $refused = "$_" -like '*SHA-256*' }
+          if (-not $refused) { throw 'aceitou um arquivo adulterado' }
+          if ((Get-FileHash "$bin\devtator.exe").Hash -ne $good) { throw 'a versão instalada mudou' }
+          Stop-Process $server.Id
+          Write-Host 'instalador conferido'
+          exit 0
