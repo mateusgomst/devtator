@@ -181,6 +181,15 @@ fn na_sessao_com_o_menu() {
     closes("menu-sem-sighup", &[OPEN, F2], false);
 }
 
+/// Nada pisca nas opções. Na sessão, quem acorda o devtator é só o fechamento.
+#[test]
+fn nas_opcoes() {
+    closes("options", &[ESC, ENTER], true);
+    closes("options-sem-sighup", &[ESC, ENTER], false);
+    closes("sessao-options", &[OPEN, F2, ENTER], true);
+    closes("sessao-options-sem-sighup", &[OPEN, F2, ENTER], false);
+}
+
 #[test]
 fn no_meio_de_uma_tecla() {
     closes("meia-tecla", &[OPEN, F2, HALF_KEY], true);
@@ -285,7 +294,7 @@ fn resposta_atrasada_nao_suja_a_busca() {
 fn mudar_de_tamanho_sem_parar() {
     const SIZES: [(u16, u16); 9] = [(49, 168), (24, 80), (60, 210), (5, 20), (40, 140), (1, 1), (30, 77), (12, 100), (0, 0)];
     const NOISE: &[u8] = b"while sleep .002; do echo barulho; done\r";
-    let cases: [(&str, &[&[u8]], &[u8]); 9] = [
+    let cases: [(&str, &[&[u8]], &[u8]); 10] = [
         ("janela-busca", &[], b""),
         ("janela-menu", &[ESC], b""),
         ("janela-options", &[ESC, b"\r"], b""),
@@ -295,6 +304,7 @@ fn mudar_de_tamanho_sem_parar() {
         ("janela-diff-terminal", &[OPEN, F3, F4], NOISE),
         ("janela-divisoes", &[OPEN, F3, F4, F6, ENTER, F6, DOWN, ENTER], NOISE),
         ("janela-sessao-menu", &[OPEN, F3, F4, F2], b""),
+        ("janela-sessao-options", &[OPEN, F3, F4, F2, ENTER], b""),
     ];
     let run = |name: &str, keys: &[&[u8]], noise: &[u8]| {
         let (tty, mut child, tmp) = open(name, keys, true);

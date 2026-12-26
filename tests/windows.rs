@@ -199,6 +199,8 @@ fn fechar_a_janela_encerra_tudo() {
         ("no-menu", &[ESC]),
         ("na-sessao", &[OPEN]),
         ("na-sessao-com-o-menu", &[OPEN, F2]),
+        ("nas-opcoes", &[ESC, ENTER]),
+        ("na-sessao-com-as-opcoes", &[OPEN, F2, ENTER]),
         ("no-meio-de-uma-tecla", &[OPEN, "\x1b["]),
         ("com-o-diff", &[OPEN, F3]),
         ("com-o-terminal", &[OPEN, F4]),
@@ -253,6 +255,7 @@ fn mudar_de_tamanho_sem_parar() {
         ("janela-options", &[ESC, ENTER], ""),
         ("janela-diff", &[OPEN, F3], ""),
         ("janela-sessao-menu", &[OPEN, F2], ""),
+        ("janela-sessao-options", &[OPEN, F2, ENTER], ""),
         ("janela-divisoes", &[OPEN, F3, F4, F6, ENTER, F6, DOWN, ENTER], NOISE),
     ];
     all(&cases, |(name, keys, noise)| {
@@ -402,9 +405,9 @@ fn esc_volta_com_o_teclado_novo() {
 
     dev.press(F2);
     dev.press(ENTER);
-    dev.until("options", |text| text.contains("pasta base"));
+    dev.until("options", |text| text.contains("aparência"));
     dev.esc();
-    dev.until("o menu", |text| !text.contains("pasta base") && text.contains("esc continuar"));
+    dev.until("o menu", |text| !text.contains("aparência") && text.contains("esc continuar"));
     dev.esc();
     dev.until("a sessão", |text| !text.contains("esc continuar"));
     assert_eq!(dev.new_keys(), 1, "o harness ficou sem o protocolo");

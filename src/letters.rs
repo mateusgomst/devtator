@@ -32,6 +32,13 @@ pub fn put(buf: &mut Buffer, x: u16, y: u16, line: impl Into<Line<'static>>) {
     }
 }
 
+/// Escreve em (x, y) de `area`, sem sair dela.
+pub fn put_in(buf: &mut Buffer, area: Rect, x: u16, y: u16, line: impl Into<Line<'static>>) {
+    if x < area.width && y < area.height {
+        buf.set_line(area.x + x, area.y + y, &line.into(), area.width - x);
+    }
+}
+
 /// As `w` células a partir de (x, y), para mexer em muitas sem procurar uma por uma.
 pub fn row_mut(buf: &mut Buffer, x: u16, y: u16, w: u16) -> &mut [Cell] {
     if w == 0 {

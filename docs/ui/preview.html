@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>devtator UI v28</title>
-<meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com o header, o uso do plano, o git diff e os terminais divididos ao lado, e o menu com options, help e quit. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
+<title>devtator UI v30</title>
+<meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com o header, o uso do plano, o git diff e os terminais divididos ao lado, e o menu com options, help e quit. As opções ocupam a tela inteira, com uma miniatura que muda junto. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
 <style>
 /* a fonte do terminal: a do sistema quando existe, senão baixa a mesma */
 @font-face{font-family:"DejaVu Mono";src:local("DejaVu Sans Mono"),url(https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono.ttf);font-weight:400}
@@ -106,6 +106,14 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>F2 abre o menu</td><td>O Claude já usa <b>Esc</b> para interromper uma resposta e <b>Esc Esc</b> para voltar no histórico, então essa tecla continua dele. Na busca, <b>Esc</b> abre o menu.</td></tr>
 <tr><td>Menu</td><td><b>options</b> abre as opções, <b>help</b> mostra as teclas e <b>quit</b> fecha tudo e volta para o shell.</td></tr>
 </table>
+
+<h2>Options</h2>
+<table>
+<tr><td>Tela inteira</td><td>As seções à esquerda, as opções no meio e uma miniatura do devtator à direita. Nada fica apagado atrás: o que você vê já está nas cores do tema.</td></tr>
+<tr><td>Miniatura</td><td>Mostra a parte onde a opção age: a busca, o harness, a sessão ou o diff. Muda na hora. Um clique nela leva às opções daquela parte. Com menos de 80 colunas, ela some.</td></tr>
+<tr><td>Temas</td><td>Todos na tela, cada um com as cores dele no fundo dele. <b>← →</b> ou um clique troca.</td></tr>
+<tr><td>Teclado</td><td><b>↑ ↓</b> passa pelas opções, <b>Tab</b> pula de seção, <b>/</b> procura pelo nome e <b>r</b> volta ao padrão. Cada mudança é salva na hora.</td></tr>
+</table>
 </main>
 <script>
 {
@@ -182,14 +190,14 @@ const cen=n=>Math.max(0,Math.floor((cols-n)/2));
 const pick1=(x,y,w,b=BAR)=>{put(x,y,' '.repeat(w),FG,{b});put(x,y,'▌',ACC,{b})};
 function box(x,y,w,h,t){
   blank(x,y,w,h);for(let r=0;r<h;r++)put(x,y+r,' '.repeat(w),FG,{b:BOX});
-  put(x,y,'┌'+'─'.repeat(w-2)+'┐',LINE);put(x,y+h-1,'└'+'─'.repeat(w-2)+'┘',LINE);
+  put(x,y,'╭'+'─'.repeat(w-2)+'╮',LINE);put(x,y+h-1,'╰'+'─'.repeat(w-2)+'╯',LINE);
   for(let r=1;r<h-1;r++){put(x,y+r,'│',LINE);put(x+w-1,y+r,'│',LINE)}
   if(t)put(x+2,y,' '+t+' ',ACC,{w:1});
 }
 
 let term=false, focus='claude', hsp=.5, pr=0; // terminal aberto, quem tem o teclado, altura da barra e fim do painel do diff
 let diff=false, split=.5, top=-1, inp='', drag=false, hot=null;
-let lat=false, word1=true, color=true, file=0, ltop=0, last=0, vis=[], osel=0;
+let lat=false, word1=true, color=true, file=0, ltop=0, last=0, vis=[], osel=5;
 // uso do Claude: nome, porcentagem e quanto falta para zerar
 let hi=false; // o exemplo com o limite apertando
 const heat=p=>p>=90?RED:p>=75?YEL:GREEN;
@@ -562,7 +570,7 @@ function begin(){if(!okPath()){field=0;return draw()}go('lista')}
 // Busca: nomes primeiro; o caminho só se nenhum nome casar (as regras da spec 02)
 function fz(q,t){let at=0,sc=0,pos=[];for(const c of q.toLowerCase()){const i=t.toLowerCase().indexOf(c,at);if(i<0)return null;sc+=pos.length?i-at:i;pos.push(i);at=i+1}return{sc,pos}}
 function found(){
-  const here=cwd?TREE.find(t=>t[0]===cwd)[2]:TREE;
+  const here=cwd?TREE.find(t=>t[0]===cwd)[2]:[...TREE,...hid?HID:[]];
   if(!q)return here.map(t=>({p:t[0],b:t[1],sub:t[2],pos:[]}));
   const all=here.map(t=>({p:t[0],b:t[1],sub:t[2]}));here.forEach(t=>(t[2]||[]).forEach(c=>all.push({p:t[0]+'/'+c[0],b:c[1]})));
   const by=f=>all.map(e=>{const o=f(e),m=fz(q,e.p.slice(o));return m&&{...e,sc:m.sc-(e.p.slice(o).length===q.length?.5:0),pos:m.pos.map(i=>i+o)}}).filter(Boolean).sort((a,b)=>a.sc-b.sc);
@@ -617,27 +625,125 @@ function drawMenu(){
   const h='↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
   blank(hx-2,y,h.length+4,1);put(hx,y,h,MUTED);
 }
-const MINI=()=>load({n:'a.ts',s:'-return peso * 1.2\n+return peso * faixa'});
 const NOMES=Object.keys(T);
+// ---- options: a tela inteira, com uma miniatura que muda junto ----
+const CMDS=[['claude','claude --dangerously-skip-permissions'],['codex','codex --yolo'],['kiro-cli chat','kiro-cli chat --trust-all-tools']];
+let hid=false, free=false, own='', ed=null, ask=null, saved=false; // ed: texto em edição. ask: o que se procura
+const SEC=['busca','harness','aparência','diff'];
 const OPT=[
- {n:'tema',v:NOMES,get:()=>NOMES.indexOf(TM),set:i=>theme(NOMES[i],LUZ),h:()=>'Cores de tudo. O terminal usa as do seu, com o fundo dele.'},
- {n:'luz',v:['escura','clara'],get:()=>+LUZ,set:i=>theme(TM,i),h:()=>'Versão do tema: automática, escura ou clara. A automática só no devtator.'},
- {n:'modo',v:['em sequência','lateral'],get:()=>+lat,set:i=>{lat=!!i},h:()=>'Antigo em cima e novo embaixo, ou um ao lado do outro.'},
- {n:'destaque',v:['linha e trecho','só a linha'],get:()=>+!word1,set:i=>{word1=!i},h:()=>'Deixa mais forte o pedaço exato que mudou na linha.'},
- {n:'cores do código',v:['ligadas','desligadas'],get:()=>+!color,set:i=>{color=!i},h:()=>'Pinta o código do diff conforme a linguagem.'}];
+ {n:'pasta base',s:0,text:1,get:()=>path,put:t=>{path=t},def:'/var/www',h:'Pasta onde a busca começa.'},
+ {n:'pastas ocultas',s:0,v:['não mostra','mostra'],get:()=>+hid,set:i=>{hid=!!i},def:0,h:'Mostra as pastas ocultas, como .config, na lista e na busca.'},
+ {n:'harness',s:1,v:HARN,get:()=>harn,set:i=>{harn=i;own=''},def:0,h:'Harness que abre na pasta.'},
+ {n:'permissão',s:1,v:['pede','não pede'],get:()=>+free,set:i=>{free=!!i;own=''},def:0,h:'Se ele pergunta antes de mudar arquivos e rodar comandos.',warn:()=>free&&'Sem pedir, ele faz tudo sozinho. Use só onde você confia.'},
+ {n:'comando',s:1,text:1,get:()=>own||CMDS[harn][+free],put:t=>{own=t},def:'claude',h:'Comando que abre o harness na pasta escolhida.'},
+ {n:'tema',s:2,v:NOMES,get:()=>NOMES.indexOf(TM),set:i=>theme(NOMES[i],LUZ),def:0,h:'Cores de tudo. O terminal usa as do seu, com o fundo dele.'},
+ {n:'luz',s:2,v:['escura','clara'],get:()=>+LUZ,set:i=>theme(TM,i),def:0,h:'Versão do tema: automática, escura ou clara.'},
+ {n:'modo',s:3,v:['em sequência','lateral'],get:()=>+lat,set:i=>{lat=!!i},def:0,h:'Antigo em cima e novo embaixo, ou um ao lado do outro.'},
+ {n:'destaque',s:3,v:['linha e trecho','só a linha'],get:()=>+!word1,set:i=>{word1=!i},def:0,h:'Deixa mais forte o pedaço exato que mudou na linha.'},
+ {n:'cores do código',s:3,v:['ligadas','desligadas'],get:()=>+!color,set:i=>{color=!i},def:0,h:'Pinta o código do diff conforme a linguagem.'}];
+const TEMA=5, first=s=>OPT.findIndex(o=>o.s===s), show=o=>o.text?o.get():o.v[o.get()];
+const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const match=()=>OPT.map((o,i)=>[o,i]).filter(([o])=>plain(o.n+' '+SEC[o.s]+' '+(o.v||[]).join(' ')+' '+o.h).includes(plain(ask.t)));
 function options(){
-  const w=Math.min(62,cols-2),x=cen(w),o=i=>[OPT[i].n,'‹ '+OPT[i].v[OPT[i].get()]+' ›',i],R=[['geral'],['pasta base','/var/www'],['pastas ocultas','‹ não mostra ›'],['harness','‹ Claude Code ›'],['permissão','‹ pede ›'],['comando','claude'],[],['aparência'],o(0),o(1),['cantos','‹ retos ›'],[],['diff'],o(2),o(3),o(4)];
-  const h=R.length+6,y=Math.floor((rows-h-1)/2);box(x,y,w,h,'options');
-  R.forEach(([a,b,n],i)=>{if(!a)return;const on=n===osel;if(on)pick1(x+1,y+1+i,w-2);
-    put(x+(b?3:2),y+1+i,a,b?FG:MUTED);if(b)put(x+21,y+1+i,b.slice(0,w-23),on?ACC:FG,{w:on});
-    if(n===0)[ACC,RED,YEL,GREEN,BLUE,HUE[2]].forEach((c,j)=>put(x+w-15+j*2,y+1+i,'██',c));
-    if(n!==undefined)hits.push([y+1+i,y+2+i,()=>{osel=n;turn()},x,x+w])});
-  const d=y+1+R.length;put(x,d,'├'+'─'.repeat(w-2)+'┤',LINE);put(x+2,d+1,OPT[osel].h().slice(0,w-4),FG);
-  const V=build(MINI(),w-4,{lat,word:word1,color});V.slice(0,2).forEach((l,i)=>cells(x+2,d+2+i,l.l));
-  if(V.length<2)put(x+2,d+3,' '.repeat(w-4));
-  blank(x,y+h,w,1);put(x+2,y+h,'↑↓ escolher   ←→ mudar   esc voltar',MUTED);
+  // as mesmas contas do app: com espaço, uma linha em branco em volta de cada parte
+  const mini=cols>=80,W=mini?Math.min(cols-4,112):cols,X=Math.floor((cols-W)/2),gap=+(rows>=14),top=1+2*gap;
+  const H=Math.max(0,Math.min(18,rows-top-1-2*gap)),HH=H>=7?3:0,w=mini?38:W,LH=H-HH,end=top+H,o=OPT[osel];
+  put(X,gap,'‹',MUTED);hits.push([gap,gap+1,()=>{ask=ed=null;menu='menu';draw()},X,X+2]);
+  let tx=X+2;SEC.forEach((n,i)=>{const on=!ask&&i===o.s;put(tx,gap,n,on?ACC:MUTED,{w:on});hits.push([gap,gap+1,()=>{ask=ed=null;osel=first(i);draw()},tx,tx+n.length]);tx+=n.length+3});
+  if(saved&&X+W-6>tx-3)put(X+W-6,gap,'salvo',GREEN);
+  // uma opção numa linha
+  const row=(O,i,y,on)=>{
+    const V=X+18,R=w-19,edit=on&&ed!==null;if(on)pick1(X,y,w);put(X+2,y,O.n,FG);
+    if(edit){const t=ed.slice(-(R-1)),r=i===0?tail():'';put(V,y,t,ACC,{w:1});put(V+t.length,y,r.slice(0,R-t.length),MUTED);put(V+t.length,y,r[0]||' ',BG,{b:ACC})}
+    else{const v=show(O);put(V,y,(O.text?v.length>R?v.slice(0,R-1)+'…':v:'‹ '+v+' ›'),on?ACC:FG,{w:on})}
+    const go=()=>{osel=i;ask=ed=null;saved=false};
+    hits.push([y,y+1,()=>{go();draw()},X,V]);
+    if(O.text)hits.push([y,y+1,()=>{go();edit1()},V,X+w]);else hits.push([y,y+1,()=>{go();turn(-1)},V,V+2],[y,y+1,()=>{go();turn(1)},V+2,X+w]);
+  };
+  if(ask){
+    put(X+2,top,'/'+ask.t,ACC,{w:1});put(X+3+ask.t.length,top,'█',ACC);
+    const M=match();ask.i=Math.max(0,Math.min(ask.i,M.length-1));if(!M.length)put(X+2,top+2,'nenhuma opção com esse nome',MUTED);
+    M.slice(0,Math.max(0,LH-2)).forEach(([O,i],j)=>row(O,i,top+2+j,j===ask.i));
+    if(M.length)osel=M[ask.i][1];
+  }else{
+    const own=OPT.map((O,i)=>i).filter(i=>OPT[i].s===o.s),airy=LH>own.length*2,L=[];
+    own.forEach(i=>{if(airy&&L.length)L.push(null);L.push(i);if(airy&&i===TEMA)L.push('temas')});
+    if(L.length>LH)L.splice(0,Math.max(0,L.indexOf(osel)+1-LH));
+    L.slice(0,LH).forEach((i,j)=>{const y=top+j;
+      if(i==='temas')NOMES.forEach((n,k)=>{ // um ponto para cada tema, na cor dele
+        const D=X+18+2*k;put(D,y,n===TM?'●':'○',derive(n,LUZ).acc);hits.push([y,y+1,()=>{osel=TEMA;ask=ed=null;theme(n,LUZ);saved=true;draw()},D,D+2])});
+      else if(i!==null)row(OPT[i],i,y,i===osel)});
+  }
+  const O=OPT[osel],dif=O.get()!==O.def;
+  if(ed!==null&&osel===0){ // as pastas ficam embaixo do campo
+    blank(X,top+1,w,H-1);const ok=KNOWN.includes(ed);put(X+18,top+1,ok?'a pasta existe':'não existe',ok?GREEN:RED);
+  }else if(HH){
+    const warn=O.warn&&O.warn(),T=wrap([[warn||O.h,warn?YEL:MUTED]],w-3).slice(0,HH);
+    T.forEach((l,i)=>put(X+2,end-T.length+i,l.map(p=>p[0]).join(''),warn?YEL:MUTED));
+  }
+  if(mini&&H>=8)small(X+w+2,top,W-w-2,H);
+  let K=ed!==null?[osel===0?'enter confirmar   tab completar':'enter confirmar','esc cancelar']:ask?['enter ir','↑↓ escolher','esc cancelar']:[O.text?'enter editar':'←→ mudar','tab seção','/ procurar',...dif?['r padrão']:[],'esc voltar'];
+  while(K.length>2&&K.join('   ').length+2>W)K.splice(-2,1);
+  put(X+2,Math.max(0,rows-1-gap),K.join('   '),MUTED);
 }
-function turn(d=1){const o=OPT[osel],n=o.v.length;o.set((o.get()+d+n)%n);draw()}
+// a miniatura: um exemplo da parte onde a opção age, só com o que muda
+function small(X,Y,W,H){
+  const sec=OPT[osel].s,go2=(y,h,x,w,s)=>hits.push([Y+y,Y+y+h,()=>{ask=ed=null;osel=first(s);draw()},X+x,X+x+w]);
+  put(X,Y,'╭'+'─'.repeat(W-2)+'╮',LINE);put(X,Y+H-1,'╰'+'─'.repeat(W-2)+'╯',LINE);
+  for(let r=1;r<H-1;r++){put(X,Y+r,'│',LINE);put(X+W-1,Y+r,'│',LINE)}
+  X++;Y++;W-=2;H-=2;L0=X;L1=X+W;
+  const p=(x,y,t,f=FG,o={})=>{if(y>=0&&y<H)put(X+x,Y+y,t,f,o)};
+  if(sec===0){ // a busca
+    p(1,1,path,MUTED);p(1,3,'█',ACC);p(2,3,'digite para buscar',MUTED);
+    ['api','blog','loja','site',...hid?['.cache','.config']:[]].forEach((n,i)=>{if(!i){p(0,5,' '.repeat(W),FG,{b:BAR});p(0,5,'▌',ACC,{b:BAR})}p(1,5+i,n,FG,{w:!i})});
+  }else{ // a sessão
+    p(0,0,' '.repeat(W),FG,{b:BAR});p(0,0,' loja ',BG,{b:HUE[0],w:1});p(W-7,0,' diff ',sec!==1?BG:FG,{b:sec!==1?ACC:BAR,w:sec!==1});
+    const c=sec===1?W:sec===2&&W>=48?Math.floor(W*2/5):0; // largura do harness. Sem espaço, fica só o diff
+    if(c){
+      L1=X+c;const asks=sec===1&&!free,B=H-2;
+      const says=[...sec===1?[[[HARN[harn],INK,1]],[]]:[],[['> ',MUTED],['arruma o frete',FG]],[],[['● ',asks?FG:GREEN],['frete.ts',FG]],
+        ...asks?[[],[['  Posso mudar frete.ts?',INK,1]],[['  › sim',ACC,1]],[['    não',FG]]]:[[['  1 linha nova',MUTED]]]];
+      says.slice(0,B-2).forEach((l,i)=>{let x=1;for(const [t,f,b] of l){p(x,2+i,t,f,{w:b});x+=[...t].length}});
+      p(0,B,'─'.repeat(c),LINE);p(1,B+1,'> █',FG);L1=X+W;go2(1,H-1,0,c,1);
+    }
+    if(sec!==1){
+      const x0=c?c+1:0,w=W-x0;if(c)for(let y=1;y<H;y++)p(c,y,'│',LINE);
+      p(x0+1,2,'frete.ts',INK,{w:1});
+      build(load({n:'frete.ts',s:SAMPLE}),w,{lat:lat&&sec===3,word:word1,color}).slice(0,Math.max(0,H-4)).forEach((l,i)=>cells(X+x0,Y+4+i,l.l.slice(0,w)));
+      go2(1,H-1,x0,w,3);
+    }
+  }
+  L0=0;L1=1e9;
+}
+const SAMPLE=" // Preço do envio\n function frete(peso) {\n-  return peso * 1.2\n+  return peso * taxa\n }";
+const HID=[['.cache',''],['.config','']];
+const tail=()=>ed&&!KNOWN.includes(ed)?(KNOWN.find(d=>d.startsWith(ed))||ed).slice(ed.length):'';
+function edit1(){ed=OPT[osel].get();saved=false;draw()}
+function turn(d=1){const o=OPT[osel];if(o.text)return;const n=o.v.length;o.set((o.get()+d+n)%n);saved=true;draw()}
+function keyOpt(n){
+  const o=OPT[osel];saved=false;
+  if(ed!==null){
+    if(n==='Escape')ed=null;
+    else if(n==='Tab')ed+=osel===0?tail():'';
+    else if(n==='Enter'){if(osel===0&&!KNOWN.includes(ed)){ed+=tail();return draw()}if(!ed.trim())return;o.put(ed.trim());ed=null;saved=true}
+    else if(n==='Backspace')ed=ed.slice(0,-1);
+    else if(n.length===1)ed+=n;
+    return draw()}
+  if(ask){
+    if(n==='Escape'){osel=ask.from;ask=null}
+    else if(n==='Enter'){if(match().length)ask=null}
+    else if(n==='ArrowDown'||n==='ArrowUp'){const L=match().length||1;ask.i=(ask.i+(n==='ArrowDown'?1:L-1))%L}
+    else if(n==='Backspace'){ask.t=ask.t.slice(0,-1);ask.i=0}
+    else if(n.length===1){ask.t+=n;ask.i=0}
+    return draw()}
+  if(n==='Escape'||n==='F2'){menu='menu';return draw()}
+  if(n==='/'){ask={t:'',i:0,from:osel};return draw()}
+  if(n==='r'){if(o.text)o.put(o.n==='comando'?'':o.def);else o.set(o.def);if(o.n==='comando')harn=0,free=false;saved=true;return draw()}
+  if(n==='Tab'||n==='S-Tab'){osel=first((o.s+(n==='Tab'?1:SEC.length-1))%SEC.length);return draw()}
+  if(n==='ArrowDown'||n==='ArrowUp'){osel=(osel+(n==='ArrowDown'?1:OPT.length-1))%OPT.length;return draw()}
+  if(o.text&&n==='Enter')return edit1();
+  if(n==='ArrowLeft'||n==='ArrowRight'||n==='Enter')turn(n==='ArrowLeft'?-1:1);
+}
 function help(){
   const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado entre os dois'],['shift+f3','escolhe a pasta do diff'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
   const y=Math.floor((rows-23)/2);box(x,y,w,22,'help');
@@ -657,6 +763,8 @@ function glyph(q,x,y){
   if(c==='▀')return cx.fillRect(X,Y,cw,ch/2);
   const s=ARMS[c],d=DBL[c];
   if(s){cx.beginPath();cx.lineWidth=c==='┃'?3:1.2;if(s.includes('l'))line(X,my,mx,my);if(s.includes('r'))line(mx,my,X+cw,my);if(s.includes('u'))line(mx,Y,mx,my);if(s.includes('d'))line(mx,my,mx,Y+ch);cx.stroke();return}
+  const q4={'╭':[1,1],'╮':[-1,1],'╰':[1,-1],'╯':[-1,-1]}[c];
+  if(q4){cx.beginPath();cx.lineWidth=1.2;cx.moveTo(mx+q4[0]*cw/2,my);cx.quadraticCurveTo(mx,my,mx,my+q4[1]*ch/2);cx.stroke();return}
   if(d){ // linha dupla: cada braço tem dois traços, que param na esquina certa
     const o=1.8,L=d.includes('l'),R=d.includes('r'),U=d.includes('u'),N=d.includes('d');cx.beginPath();cx.lineWidth=1.1;
     const e=(near,opp,far,s)=>near?s*o:opp?0:far?-s*o:0;
@@ -670,11 +778,11 @@ function glyph(q,x,y){
 }
 function glyph2(q,x,y){if(q.c==='╱'){cx.strokeStyle=q.f;cx.lineWidth=1;cx.beginPath();line(x*cw,y*ch+ch,x*cw+cw,y*ch);cx.stroke()}else glyph(q,x,y)}
 function draw(){
-  foc=null;clear();({inicio,lista,claude,fim})[scene]();if(scene==='claude')bar();
-  if(k)for(const r of g)for(const q of r){q.f=dim(q.f,k);if(q.b)q.b=dim(q.b,k*.6)}
+  foc=null;clear();const cfg=menu==='options';if(cfg)options();else{({inicio,lista,claude,fim})[scene]();if(scene==='claude')bar()}
+  if(k&&!cfg)for(const r of g)for(const q of r){q.f=dim(q.f,k);if(q.b)q.b=dim(q.b,k*.6)}
   if(scene!=='claude')pop=dp=null;
   if(pop){hits=[];drawPop()}else if(dp&&seesDiff()){hits=[];drawPath(side()&&wide()?cut()+1:0)}else dp=null;
-  if(menu)hits=hits.filter(h=>h[5]==='menu');if(menu==='menu')drawMenu();if(menu==='options')options();if(menu==='help')help();
+  if(menu&&!cfg)hits=hits.filter(h=>h[5]==='menu');if(menu==='menu')drawMenu();if(menu==='help')help();
   cx.fillStyle=BG;cx.fillRect(0,0,cols*cw,rows*ch);cx.textBaseline='middle';
   g.forEach((r,y)=>r.forEach((q,x)=>{if(q.b){const a=px(x*cw);cx.fillStyle=q.b;cx.fillRect(a,y*ch,px(x*cw+cw)-a,ch)}}));
   g.forEach((r,y)=>r.forEach((q,x)=>{glyph2(q,x,y);if(q.u){cx.fillStyle=q.f;cx.fillRect(x*cw,y*ch+ch-2,cw+.4,1)}}));
@@ -689,14 +797,12 @@ function size(){
 }
 function open(){pop=dp=null;menu='menu';sel=0;say.textContent='';k=1;draw()}
 function close(){menu=null;k=0;draw()}
-function pick(i){sel=i;if(i===0)menu='options';if(i===1)menu='help';
+function pick(i){sel=i;if(i===0){menu='options';ed=ask=null;saved=false}if(i===1)menu='help';
   if(i===2){if(talk&&(talk.c.length)){talk.a='agora';HIST.unshift(talk)}talk=null;menu=null;k=0;term=false;focus='claude';wipe();dpath='';scene='fim';say.textContent='O Claude e o devtator fecharam. Qualquer tecla recomeça.'}draw()}
 function key(n){
   if(scene==='fim'){go('lista');return}
-  if(menu==='options'){
-    if(n==='ArrowDown'||n==='ArrowUp'){osel=(osel+(n==='ArrowDown'?1:OPT.length-1))%OPT.length;return draw()}
-    if(n==='ArrowLeft'||n==='ArrowRight'||n==='Enter')return turn(n==='ArrowLeft'?-1:1)}
-  if(menu==='options'||menu==='help'){if(n==='Escape'||n==='F2'){menu='menu';draw()}return}
+  if(menu==='options')return keyOpt(n);
+  if(menu==='help'){if(n==='Escape'||n==='F2'){menu='menu';draw()}return}
   if(menu){
     if(n==='Escape'||n==='F2')return close();
     if(n==='ArrowDown'||n==='ArrowUp'){sel=(sel+(n==='ArrowDown'?1:2))%3;return draw()}
@@ -760,8 +866,8 @@ const NAV=['F2','F3','F4','F5','F6','Escape','ArrowDown','ArrowUp','ArrowLeft','
 cv.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key==='c'&&scene==='claude'&&!menu&&typing()){e.preventDefault();return key('^C')}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
-  const tab=e.key==='Tab'&&!e.shiftKey&&!menu&&(dp?rest():scene==='inicio'&&field===0&&ghost()); // só prende o Tab quando há o que completar
-  if(NAV.includes(e.key)||e.key.length===1||tab){e.preventDefault();key(e.shiftKey&&(e.key==='F3'||e.key==='F5')?'S-'+e.key:e.key)}
+  const tab=e.key==='Tab'&&!e.shiftKey&&!menu&&(dp?rest():scene==='inicio'&&field===0&&ghost())||e.key==='Tab'&&menu==='options'; // só prende o Tab quando ele faz algo
+  if(NAV.includes(e.key)||e.key.length===1||tab){e.preventDefault();key(e.shiftKey&&['F3','F5','Tab'].includes(e.key)?'S-'+e.key:e.key)}
 });
 addEventListener('keydown',e=>{if(e.target!==cv&&(/^F[23456]$/.test(e.key)&&(e.key<'F4'||scene==='claude')||e.key==='Escape'||(menu&&e.key.startsWith('Arrow')))){e.preventDefault();cv.focus({preventScroll:true});key(e.shiftKey&&(e.key==='F3'||e.key==='F5')?'S-'+e.key:e.key)}});
 const at=e=>({x:Math.floor(e.offsetX/cw),y:Math.floor(e.offsetY/ch),fx:e.offsetX/cw});

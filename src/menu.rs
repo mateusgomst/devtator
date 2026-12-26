@@ -79,6 +79,11 @@ impl Menu {
         Self { view: View::Options(Box::new(Options::new(cfg))), ..Self::new() }
     }
 
+    /// As opções cobrem a tela inteira, e nada pisca nelas. O que está atrás não precisa ser desenhado.
+    pub fn covers(&self) -> bool {
+        matches!(self.view, View::Options(_))
+    }
+
     /// Resultado de gravar uma opção.
     pub fn saved(&mut self, result: Result<(), String>) {
         if let View::Options(o) = &mut self.view {
@@ -152,7 +157,7 @@ impl Menu {
         Answer::None
     }
 
-    /// Desenha por cima do que já está na tela, que deve estar apagado.
+    /// Desenha por cima do que já está na tela, que deve estar apagado. As opções não precisam de nada atrás.
     pub fn draw(&self, f: &mut Frame, t: &Theme, harness: &str, eye: bool) {
         match &self.view {
             View::Options(o) => o.draw(f),
@@ -299,7 +304,13 @@ mod tests {
             assert!(matches!(m.mouse(ev(click, quit.x, quit.y), area, &cfg), Answer::Quit));
             m.mouse(ev(click, options.x, options.y), area, &cfg);
             assert!(matches!(m.view, View::Options(_)));
-            m.mouse(ev(click, 0, h - 1), area, &cfg); // fora da caixa: volta ao menu
+            m.mouse(ev(click, w - 1, h - 1), area, &cfg); // fora de tudo: nada
+            assert!(matches!(m.view, View::Options(_)));
+            let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+            term.draw(|f| m.draw(f, &crate::theme::for_config(&cfg).0, "claude", true)).unwrap();
+            let buf = term.backend().buffer();
+            let back = area.positions().find(|p| buf[*p].symbol() == "‹").unwrap();
+            m.mouse(ev(click, back.x, back.y), area, &cfg); // no ‹ de cima: volta ao menu
             assert!(matches!(m.view, View::Items));
         }
     }
