@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use crate::menu::Answer;
-use crate::config::{self, Config, HARNESSES};
+use crate::config::{self, Config, HARNESSES, Light};
 use crate::diff::{self, Look};
 use crate::input::{self, TextInput};
 use crate::theme::{self, Theme, pad, truncate};
@@ -34,7 +34,7 @@ const ITEMS: [Item; 13] = [
     Item::Opt("comando", "command"),
     Item::Section("aparência"),
     Item::Opt("tema", "theme"),
-    Item::Opt("fundo", "theme_background"),
+    Item::Opt("luz", "theme_light"),
     Item::Opt("cantos", "rounded_corners"),
     Item::Section("diff"),
     Item::Opt("modo", "diff_side_by_side"),
@@ -165,7 +165,8 @@ impl Options {
             .to_string(),
             "command" => c.harness.clone(),
             "theme" => c.theme.clone(),
-            "theme_background" => if c.theme_background { "do tema" } else { "do terminal" }.to_string(),
+            "theme_light" if c.theme == theme::TERMINAL => "a do terminal".to_string(),
+            "theme_light" => Light::ALL.iter().find(|(l, _)| *l == c.theme_light).map_or("", |(_, name)| name).to_string(),
             "rounded_corners" => if c.rounded_corners { "arredondados" } else { "retos" }.to_string(),
             "diff_side_by_side" => if c.diff_side_by_side { "lateral" } else { "em sequência" }.to_string(),
             "diff_exact" => if c.diff_exact { "linha e trecho" } else { "só a linha" }.to_string(),
@@ -188,7 +189,11 @@ impl Options {
                 let i = self.themes.iter().position(|t| *t == c.theme).unwrap_or(0) as i64;
                 c.theme = self.themes[(i + delta).rem_euclid(n) as usize].clone();
             }
-            "theme_background" => c.theme_background = !c.theme_background,
+            "theme_light" if c.theme == theme::TERMINAL => return false,
+            "theme_light" => {
+                let i = Light::ALL.iter().position(|(l, _)| *l == c.theme_light).unwrap_or(0) as i64;
+                c.theme_light = Light::ALL[(i + delta).rem_euclid(Light::ALL.len() as i64) as usize].0;
+            }
             "rounded_corners" => c.rounded_corners = !c.rounded_corners,
             "diff_side_by_side" => c.diff_side_by_side = !c.diff_side_by_side,
             "diff_exact" => c.diff_exact = !c.diff_exact,
@@ -327,22 +332,29 @@ impl Options {
         Answer::None
     }
 
-    fn value_spans(&self, key: &str, room: usize) -> Vec<Span<'static>> {
+    fn value_spans(&self, key: &str, room: usize, sel: bool) -> Vec<Span<'static>> {
         let t = &self.theme;
         let v = truncate(&self.value(key), room.saturating_sub(4));
+        let value = |v: String| if sel { t.strong(t.accent, v) } else { t.span(t.fg, v) };
         match key {
-            "base_dir" => return vec![t.bold(v)],
-            "command" => return vec![t.span(t.muted, v)],
+            "base_dir" | "command" => return vec![value(v)],
+            // quem decide é outro: aqui não troca
             "permission" if config::preset(&self.cfg.harness).is_none() => return vec![t.span(t.muted, v)],
+            "theme_light" if self.cfg.theme == theme::TERMINAL => return vec![t.span(t.muted, v)],
             _ => {}
         }
-        let mut out = vec![t.span(t.muted, "‹ "), t.bold(v), t.span(t.muted, " ›")];
-        if key == "harness" {
-            if !config::is_installed(&self.cfg.harness) {
-                out.push(t.span(t.warn, "  não encontrado"));
-            }
+        let mut out = vec![value(format!("‹ {v} ›"))];
+        if key == "harness" && !config::is_installed(&self.cfg.harness) {
+            out.push(t.span(t.warn, "  não encontrado"));
         }
         out
+    }
+
+    /// As cores do tema, no canto da linha dele.
+    fn swatch(&self) -> Vec<Span<'static>> {
+        let t = &self.theme;
+        let colors = [t.accent, t.error, t.warn, t.ok, t.projects[0], t.projects[2]];
+        colors.map(|c| t.span(c, "██")).to_vec()
     }
 
     /// Enquanto edita a pasta base: se ela existe e quantas pastas tem. Fica no canto da caixa.
@@ -404,9 +416,10 @@ impl Options {
                     if sel && self.editing.is_some() {
                         edit_row = Some(rows.len());
                     } else {
-                        left.extend(self.value_spans(key, room));
+                        left.extend(self.value_spans(key, room, sel));
                     }
-                    rows.push(Some(t.item(sel, left, vec![], inner_w)));
+                    let right = if *key == "theme" { self.swatch() } else { vec![] };
+                    rows.push(Some(t.item(sel, left, right, inner_w)));
                 }
             }
         }
@@ -419,9 +432,9 @@ impl Options {
             return;
         }
         let below = Rect { x: rect.x, y: rect.bottom(), width: w, height: 2 };
-        t.fill(f, rect);
+        t.fill_box(f, rect);
         t.fill(f, below.intersection(area));
-        let mut block = t.panel(t.line).title_top(t.title(vec![t.bold("options")]));
+        let mut block = t.panel(t.line).title_top(t.name("options"));
         match &self.status {
             Status::Saved => block = block.title_top(t.title_right(vec![t.span(t.ok, "salvo")])),
             Status::Failed(_) => block = block.title_top(t.title_right(vec![t.span(t.error, "erro")])),
@@ -502,9 +515,13 @@ mod tests {
     fn cada_mudanca_e_salva_na_hora() {
         let mut o = Options::new(&Config::default());
         assert_eq!(key_at(o.row), "theme"); // F2 abre no tema
-        assert_eq!(changed(press(&mut o, KeyCode::Right)).theme, "devtator-claro");
-        press(&mut o, KeyCode::Down); // fundo
-        assert!(!changed(press(&mut o, KeyCode::Left)).theme_background);
+        assert_eq!(changed(press(&mut o, KeyCode::Right)).theme, "brasa");
+        press(&mut o, KeyCode::Down); // luz
+        assert_eq!(changed(press(&mut o, KeyCode::Right)).theme_light, Light::Dark);
+        assert_eq!(changed(press(&mut o, KeyCode::Right)).theme_light, Light::Light);
+        assert_eq!(changed(press(&mut o, KeyCode::Right)).theme_light, Light::Auto);
+        o.cfg.theme = theme::TERMINAL.into(); // ele não tem duas versões
+        assert!(matches!(press(&mut o, KeyCode::Right), Answer::None));
 
         press(&mut o, KeyCode::Up); // tema
         press(&mut o, KeyCode::Up); // pula o título "aparência": comando

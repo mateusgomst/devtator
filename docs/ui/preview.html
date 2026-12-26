@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>devtator UI v26</title>
-<meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com o header, o uso do plano, o git diff e os terminais divididos ao lado, e o menu com options, help e quit. Preto e branco, em grade de caracteres, no espírito do btop.">
+<title>devtator UI v27</title>
+<meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com o header, o uso do plano, o git diff e os terminais divididos ao lado, e o menu com options, help e quit. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
 <style>
 /* a fonte do terminal: a do sistema quando existe, senão baixa a mesma */
 @font-face{font-family:"DejaVu Mono";src:local("DejaVu Sans Mono"),url(https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono.ttf);font-weight:400}
 @font-face{font-family:"DejaVu Mono";src:local("DejaVu Sans Mono Bold"),url(https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono-Bold.ttf);font-weight:700}
 @font-face{font-family:"DejaVu Mono";src:local("DejaVu Sans Mono Bold Oblique"),url(https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono-BoldOblique.ttf);font-weight:700;font-style:italic}
-:root{color-scheme:dark;--bg:#121315;--term:#1e1f22;--ink:#f2f3f5;--soft:#a3a7ae;--rule:#3a3d42}
+:root{color-scheme:dark;--bg:#28292c;--term:#1e1f22;--ink:#d4d6da;--soft:#a3a7ae;--rule:#5c6068;--acc:#fff;--on:#1e1f22;--top:#303134}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DejaVu Mono","DejaVu Sans Mono",monospace}
 main{max-width:1240px;margin:0 auto;padding:28px 16px 64px}
@@ -21,11 +21,11 @@ p b,td b{color:var(--ink)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 12px}
 button{font:inherit;font-size:14px;min-height:44px;padding:0 14px;background:none;color:var(--ink);border:1px solid var(--rule);cursor:pointer}
 button:hover{border-color:var(--ink)}
-button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--acc);color:var(--on);border-color:var(--acc)}
 button:focus-visible,#t:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .gap{flex:1}
 #win{border:1px solid var(--rule);background:var(--term)}
-#title{font-size:13px;text-align:center;color:var(--soft);padding:6px;border-bottom:1px solid var(--rule);background:#17181a}
+#title{font-size:13px;text-align:center;color:var(--soft);padding:6px;border-bottom:1px solid var(--rule);background:var(--top)}
 #t{display:block;margin:0 auto;cursor:default;touch-action:pan-y}
 #say{min-height:3.2em;margin-top:12px;color:var(--ink)}
 table{border-collapse:collapse;width:100%;font-size:14px}
@@ -38,6 +38,18 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <main>
 <h1>Telas do devtator</h1>
 <p>Clique no terminal e siga pelo teclado, do começo ao fim: configurar, buscar, abrir o Claude, ver o diff, usar o terminal e chamar o menu. As pastas, a conversa e os números são só exemplos.</p>
+<div class="bar" role="group" aria-label="Tema">
+  <button data-t="devtator">devtator</button>
+  <button data-t="brasa">brasa</button>
+  <button data-t="floresta">floresta</button>
+  <button data-t="oceano">oceano</button>
+  <button data-t="meia-noite">meia-noite</button>
+  <button data-t="terminal">terminal</button>
+  <span class="gap"></span>
+  <button data-l="0">Escura</button>
+  <button data-l="1">Clara</button>
+</div>
+<p id="about"></p>
 <div class="bar">
   <button id="s-inicio" aria-pressed="true">Primeira vez</button>
   <button id="s-lista" aria-pressed="false">Busca</button>
@@ -51,6 +63,15 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <div id="win"><div id="title"></div><canvas id="t" tabindex="0" role="img" aria-label="Terminal com as telas do devtator: primeira vez, busca, sessão do Claude com diff e terminal, e menu"></canvas></div>
 <p id="say" aria-live="polite"></p>
 
+<h2>Temas</h2>
+<table>
+<tr><td>Escura e clara</td><td>Todo tema tem as duas versões. Em <b>F2</b>, options, <b>luz</b> escolhe uma, ou segue o fundo do seu terminal.</td></tr>
+<tr><td>Tela inteira</td><td>O tema pinta tudo: a busca, o header, o diff, o Claude e os terminais. O Claude recebe o fundo do tema quando pergunta e escolhe as cores dele por aí, inclusive se você trocar com ele aberto.</td></tr>
+<tr><td>terminal</td><td>Usa as cores do seu terminal, para quem gosta delas ou usa fundo transparente.</td></tr>
+<tr><td>Sempre legível</td><td>Um tema define 10 cores por versão, e o devtator calcula as outras. Todo texto tem contraste de pelo menos 4,5 com o fundo dele. Só os números de linha e o que não dá para usar ficam mais fracos, em 3.</td></tr>
+<tr><td>Cores com sentido</td><td>Erro é vermelho, aviso é amarelo e certo é verde em todos os temas.</td></tr>
+</table>
+
 <h2>Primeira vez</h2>
 <table>
 <tr><td>Uma frase</td><td>Em vez de dez opções, a tela pergunta só o que importa: <b>onde ficam os projetos</b> e <b>com o que abrir</b>. O resto começa no padrão e fica em options.</td></tr>
@@ -61,14 +82,14 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <h2>Busca</h2>
 <table>
 <tr><td>Campo</td><td>Uma linha normal, sem letra grande. Em cima ficam o nome e a pasta onde você está.</td></tr>
-<tr><td>Foco</td><td>A pasta escolhida fica branca e as outras escurecem conforme se afastam dela. As letras encontradas ficam sublinhadas.</td></tr>
+<tr><td>Foco</td><td>A linha escolhida ganha um fundo e a marca <b>▌</b>, como no diff, no menu do terminal e em options. As outras continuam legíveis. As letras encontradas ficam sublinhadas, na cor de destaque.</td></tr>
 <tr><td>Continuar</td><td>As 3 últimas conversas do Claude, com o nome, a pasta e há quanto tempo. <b>Enter</b> ou um clique volta para a mesma conversa. A última já vem escolhida. Ao digitar ou entrar numa pasta, elas somem. As que estão abertas em outra janela não aparecem.</td></tr>
 <tr><td>Mouse</td><td>O clique abre a conversa ou a pasta e a roda move a seleção. Para selecionar texto, use <b>Shift</b>.</td></tr>
 </table>
 
 <h2>Dentro do Claude</h2>
 <table>
-<tr><td>Header</td><td>À esquerda, a etiqueta do projeto e a branch. À direita, os botões. O que está à vista fica branco.</td></tr>
+<tr><td>Header</td><td>À esquerda, a etiqueta do projeto e a branch. À direita, os botões. Só o que está à vista acende, na cor de destaque do tema.</td></tr>
 <tr><td>Uso do Claude</td><td>A linha embaixo da caixa de texto. <b>contexto</b> é o quanto a conversa já encheu, até o ponto em que o Claude compacta. <b>5h</b> e <b>7d</b> são o quanto já foi de cada limite do plano, com a hora em que zera. No <b>5h</b>, o tempo que falta diminui sozinho. O número é verde, fica amarelo a partir de 75% e vermelho a partir de 90%: veja em <b>Limite apertando</b>. Em espaço estreito, o texto encurta. Quem já tem uma status line no Claude continua com a sua.</td></tr>
 <tr><td>Cor do projeto</td><td>Cada projeto ganha uma cor na primeira vez e fica com ela em qualquer janela. Clicar na etiqueta troca.</td></tr>
 <tr><td>terminal</td><td>Clique ou <b>F4</b>: abre o seu shell na pasta do projeto, já com o teclado nele. De novo, esconde sem fechar: o que estava rodando continua, e um ponto verde no botão avisa. <b>exit</b> fecha de vez.</td></tr>
@@ -81,15 +102,37 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Lateral</td><td>Em <b>F2</b>, options, modo. O arquivo antigo fica à esquerda e o novo à direita, com cada linha na altura da que ela era. O riscado mostra onde um lado não tem linha. Precisa de 70 colunas: se faltar, o painel cresce, ou ocupa a tela toda.</td></tr>
 <tr><td>Cores</td><td>Go, PHP, Rust, YAML, Python, Dart, JSON, TypeScript, JavaScript, CSS, SCSS, HTML e Vue. Outros arquivos aparecem só com o verde e o vermelho.</td></tr>
 <tr><td>Divisão</td><td>Arraste a linha do meio para ajustar. Dois cliques voltam à metade. O mesmo vale para a barra do terminal.</td></tr>
-<tr><td>Teclado</td><td><b>F5</b> ou um clique troca entre o Claude e o terminal. O cursor aceso mostra quem está com ele. </td></tr>
+<tr><td>Teclado</td><td><b>F5</b> ou um clique troca entre o Claude e o terminal. As linhas em volta de quem está com ele ficam na cor de destaque, e o cursor dele fica aceso.</td></tr>
 <tr><td>F2 abre o menu</td><td>O Claude já usa <b>Esc</b> para interromper uma resposta e <b>Esc Esc</b> para voltar no histórico, então essa tecla continua dele. Na busca, <b>Esc</b> abre o menu.</td></tr>
 <tr><td>Menu</td><td><b>options</b> abre as opções, <b>help</b> mostra as teclas e <b>quit</b> fecha tudo e volta para o shell.</td></tr>
 </table>
 </main>
 <script>
 {
-const BG='#1e1f22', FG='#d4d6da', WHITE='#f2f3f5', MUTED='#8a8e96', LINE='#5c6068', BAR='#2b2d31';
-const BLUE='#61afef', ORANGE='#d97757', GREEN='#98c379', RED='#e06c75';
+// ---- temas: 10 cores por luz. O resto é calculado, com contraste mínimo garantido ----
+const T={
+ devtator:{d:'Preto e branco. O padrão.',e:'1e1f22 d4d6da ffffff e06c75 98c379 e5c07b 61afef c678dd 56b6c2 d19a66',c:'fbfbfc 24262b 101114 c4313d 2f7d32 8a6100 1f62c9 8a3ab9 0f7681 b1510f'},
+ brasa:{d:'Âmbar no escuro, papel e tijolo no claro.',e:'1d1613 e9dccb f0a24a e8705a 8fc27a e0b050 7fa7c9 c58fb5 84b5a0 e08a4a',c:'f7f1e5 2e261e a8401b b3261e 3d7a35 855d00 2f6690 8a4580 1f7069 b4551f'},
+ floresta:{d:'Verde calmo, de pouco brilho.',e:'121b18 d3e0d8 5fd3a6 e57f74 8fd08a d9c26a 74b6d6 b79ad9 5ec8bd dd9c66',c:'f3f8f3 1c2a23 0d7350 bb3030 2b7a3b 7c6500 1f659c 7a47a8 0d7377 a8530f'},
+ oceano:{d:'Azul frio. Junta o ciano e o devtator-claro.',e:'0f1a24 cfdce6 5fd0f0 ee7b7b 86cf9a e2c26c 6cb2f5 b99af0 55c9d4 e79f69',c:'f5f9fd 1d2833 0a64c2 c2303a 1d7a45 7f6200 0b5fc0 7b45c4 08728a ab5210'},
+ 'meia-noite':{d:'Roxo, o mais próximo do btop.',e:'17162a d6d4ee a99bff f0758f 8fd6a0 e6c478 7db0ff d08cf0 69cfe0 f0a07a',c:'f6f5fc 27243d 5a43c8 c02c50 2a7a48 846000 2a5bd0 9332a8 12707f b04f18'},
+ terminal:{d:'As cores do seu terminal. Aqui, as do GNOME.',e:'171421 d0cfcc ffffff c01c28 26a269 a2734c 12488b a347ba 2aa1b3 e9ad0c',c:'ffffff 171421 000000 c01c28 26a269 a2734c 12488b a347ba 2aa1b3 a2734c'}};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mixc=(a,b,t)=>{const A=rgb(a),B=rgb(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const lum=h=>{const [r,g,b]=rgb(h).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
+const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+// anda até o branco, ou o preto num fundo claro, só o que faltar para o contraste pedido em todos os fundos
+const reach=(c,on,min)=>{const end=lum(on[0])>.3?'#000000':'#ffffff';let o=c;for(let k=.03;k<=1&&on.some(b=>ratio(o,b)<min);k+=.03)o=mixc(c,end,k);return o};
+function derive(name,light){
+  const [bg,fg,acc,red,green,yellow,blue,purple,cyan,orange]=T[name][light?'c':'e'].split(' ').map(c=>'#'+c);
+  const box=mixc(bg,fg,.045),bar=mixc(bg,fg,light?.08:.1),add=[mixc(bg,green,.15),mixc(bg,green,.32)],del=[mixc(bg,red,.15),mixc(bg,red,.32)];
+  const ui=c=>reach(c,[bg,box,bar],4.5),code=c=>reach(c,[bg,add[0],del[0]],4.5);
+  return{bg,fg:reach(fg,[bg,bar,add[1],del[1]],7),acc:ui(acc),box,bar,line:reach(mixc(bg,fg,.3),[bg],light?1.6:1.9),muted:ui(mixc(fg,bg,.4)),faint:reach(mixc(bg,fg,.4),[bg,box],3),
+    red:ui(red),green:ui(green),yellow:ui(yellow),blue:ui(blue),purple:ui(purple),cyan:ui(cyan),orange:ui(orange),add,del,mark:mixc(bg,blue,.35),
+    kw:code(blue),ctl:code(purple),fn:code(yellow),str:code(orange),num:code(mixc(green,cyan,.4)),com:code(mixc(fg,green,.35)===fg?green:mixc(mixc(fg,bg,.45),green,.5)),typ:code(cyan),vari:code(mixc(blue,fg,.5)),
+    hue:[blue,yellow,purple,green,orange,cyan,mixc(red,purple,.5),mixc(fg,bg,.3)].map(c=>reach(c,[bg],4.5))};
+}
+let BG,FG,FAINT,INK,ACC,MUTED,LINE,BAR,BOX,BLUE,ORANGE,GREEN,RED,YEL,FADE,BACK,KW,CTL,FN,STR,NUM,COM,TYP,VAR,PUN,HUE,TM='devtator',LUZ=0;
 const LOGO=[
 '██████╗ ███████╗██╗   ██╗████████╗ █████╗ ████████╗ ██████╗ ██████╗ ',
 '██╔══██╗██╔════╝██║   ██║╚══██╔══╝██╔══██╗╚══██╔══╝██╔═══██╗██╔══██╗',
@@ -97,7 +140,6 @@ const LOGO=[
 '██║  ██║██╔══╝  ╚██╗ ██╔╝   ██║   ██╔══██║   ██║   ██║   ██║██╔══██╗',
 '██████╔╝███████╗ ╚████╔╝    ██║   ██║  ██║   ██║   ╚██████╔╝██║  ██║',
 '╚═════╝ ╚══════╝  ╚═══╝     ╚═╝   ╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝'];
-const FADE=['#ffffff','#e4e5e8','#c3c5ca','#9b9ea5','#74777e'];
 const EYE=55; // coluna do cursor dentro do O
 // letras pequenas de 3 linhas, no traço do btop
 const F={A:'╔═╗|╠═╣|╩ ╩',B:'╔╗ |╠╩╗|╚═╝',C:'╔═╗|║  |╚═╝',D:'╦═╗|║ ║|╩═╝',E:'╔═╗|║╣ |╚═╝',F:'╔═╗|╠╣ |╚  ',G:'╔═╗|║ ╦|╚═╝',H:'╦ ╦|╠═╣|╩ ╩',I:'╦|║|╩',
@@ -127,7 +169,6 @@ let talk=null;
 const nh=()=>q||cwd?0:Math.min(3,HIST.length);
 let q='', cwd=null, row=0, proj='cliente/loja', branch='main', field=0, path='/var/www', harn=0;
 
-const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 function dim(h,k){ // vira cinza e se aproxima do fundo
   if(!k) return h;
   const c=rgb(h), b=rgb(BG), y=.3*c[0]+.59*c[1]+.11*c[2];
@@ -138,20 +179,20 @@ let L0=0,L1=1e9; // limites do painel que está sendo desenhado
 function put(x,y,s,f=FG,o={}){[...s].forEach((c,j)=>{if(x+j<L0||x+j>=L1)return;const q=g[y]?.[x+j];if(q)Object.assign(q,{c,f,b:o.b??q.b,w:o.w||0,i:o.i||0,u:o.u||0})})}
 function blank(x,y,w,h){for(let r=0;r<h;r++)for(let c=0;c<w;c++){const q=g[y+r]?.[x+c];if(q)Object.assign(q,{c:' ',b:null,u:0})}}
 const cen=n=>Math.max(0,Math.floor((cols-n)/2));
+const pick1=(x,y,w,b=BAR)=>{put(x,y,' '.repeat(w),FG,{b});put(x,y,'▌',ACC,{b})};
 function box(x,y,w,h,t){
-  blank(x,y,w,h);
+  blank(x,y,w,h);for(let r=0;r<h;r++)put(x,y+r,' '.repeat(w),FG,{b:BOX});
   put(x,y,'┌'+'─'.repeat(w-2)+'┐',LINE);put(x,y+h-1,'└'+'─'.repeat(w-2)+'┘',LINE);
   for(let r=1;r<h-1;r++){put(x,y+r,'│',LINE);put(x+w-1,y+r,'│',LINE)}
-  put(x+2,y,' '+t+' ',WHITE,{w:1});
+  if(t)put(x+2,y,' '+t+' ',ACC,{w:1});
 }
 
 let term=false, focus='claude', hsp=.5, pr=0; // terminal aberto, quem tem o teclado, altura da barra e fim do painel do diff
 let diff=false, split=.5, top=-1, inp='', drag=false, hot=null;
 let lat=false, word1=true, color=true, file=0, ltop=0, last=0, vis=[], osel=0;
-const CHIP='#3a3d42';
 // uso do Claude: nome, porcentagem e quanto falta para zerar
 let hi=false; // o exemplo com o limite apertando
-const YEL='#e5c07b', heat=p=>p>=90?RED:p>=75?YEL:GREEN;
+const heat=p=>p>=90?RED:p>=75?YEL:GREEN;
 const USO=()=>[...talk&&!talk.c.length?[]:[['contexto',hi?81:42]],['5h',hi?92:9,'zera em '+(hi?'35min':'2h40')+', às 16:00','zera às 16:00','16:00'],['7d',hi?78:39,'zera 23/12 às 11:00','zera 23/12 às 11:00','23/12 11:00']];
 function usage(x,y,w){
   const U=USO();
@@ -164,9 +205,6 @@ function usage(x,y,w){
     return;
   }
 }
-// fundo das linhas mudadas e do trecho exato, e cores do código (tema devtator)
-const BACK={'+':['#22362a','#2c603c'],'-':['#402a2d','#71373c']};
-const KW='#569cd6', CTL='#c586c0', FN='#dcdcaa', STR='#ce9178', NUM='#b5cea8', COM='#74a65e', TYP='#4ec9b0', VAR='#9cdcfe', PUN=FG;
 const FILES=[
 {n:"api/main.go",s:" package main\n \n import (\n     \"encoding/json\"\n+    \"errors\"\n     \"log\"\n     \"net/http\"\n )\n \n // Pedido é o que a loja envia para calcular o frete.\n type Pedido struct {\n     CEP  string  `json:\"cep\"`\n     Peso float64 `json:\"peso\"`\n }\n \n-var porQuilo = 1.2\n+var errSemEntrega = errors.New(\"CEP sem entrega\")\n \n-func calcula(p Pedido) float64 {\n-    return p.Peso * porQuilo\n+func calcula(p Pedido) (float64, error) {\n+    faixa := faixaDoCep(p.CEP)\n+    if faixa == nil {\n+        return 0, errSemEntrega\n+    }\n+    return p.Peso * faixa.Valor, nil\n }\n \n func frete(w http.ResponseWriter, r *http.Request) {\n     var p Pedido\n     if err := json.NewDecoder(r.Body).Decode(&p); err != nil {\n-        http.Error(w, \"pedido inválido\", 400)\n+        http.Error(w, \"pedido inválido\", http.StatusBadRequest)\n         return\n     }\n-    json.NewEncoder(w).Encode(calcula(p))\n+    valor, err := calcula(p)\n+    if err != nil {\n+        http.Error(w, err.Error(), http.StatusNotFound)\n+        return\n+    }\n+    json.NewEncoder(w).Encode(valor)\n }\n \n func main() {\n     http.HandleFunc(\"/frete\", frete)\n-    log.Println(\"ouvindo na porta 8080\")\n-    log.Fatal(http.ListenAndServe(\":8080\", nil))\n+    log.Println(\"ouvindo na porta 9090\")\n+    log.Fatal(http.ListenAndServe(\":9090\", nil))\n }"},
 {n:"app/Frete.php",s:" <?php\n \n namespace App\\Servicos;\n \n use App\\Models\\Faixa;\n \n /** Calcula o valor do envio. */\n class Frete\n {\n-    private float $porQuilo = 1.2;\n+    public function __construct(private Faixa $faixas) {}\n \n-    public function calcula(float $peso): float\n+    public function calcula(string $cep, float $peso): float\n     {\n-        return $peso * $this->porQuilo;\n+        $faixa = $this->faixas->doCep($cep);\n+        if ($faixa === null) {\n+            throw new SemEntrega(\"CEP $cep sem entrega\");\n+        }\n+        return round($peso * $faixa->valor, 2);\n     }\n \n     // Compra grande não paga envio\n     public function gratis(float $total): bool\n     {\n-        return $total > 200;\n+        return $total >= 250;\n     }\n }"},
@@ -302,7 +340,7 @@ function paint(r,w,o){
   for(const l of out)while(l.length<w)l.push({c:' ',f:FG,b:b?b[0]:null});
   return out;
 }
-const num=(n,r,b)=>[...(n===null?'':String(n)).padStart(4)+' '].map(c=>({c,f:r.k===' '?LINE:MUTED,b}));
+const num=(n,r,b)=>[...(n===null?'':String(n)).padStart(4)+' '].map(c=>({c,f:r.k===' '?FAINT:MUTED,b}));
 // o arquivo inteiro já nas linhas da tela: {r: linha do arquivo, l: células}
 function build(F,W,o){
   load(F);const R=F.rows,out=[];
@@ -311,7 +349,7 @@ function build(F,W,o){
       out.push({r:i,k:r.k,l:[...num(j?null:r.k==='-'?r.o:r.n,r,b),{c:j?' ':r.k,f:r.k==='+'?GREEN:RED,b},...l]})}));
     return out;
   }
-  const w=(W-1)>>1,w2=W-1-w,none=n=>Array.from({length:n},()=>({c:'╱',f:'#34373c',b:null}));
+  const w=(W-1)>>1,w2=W-1-w,none=n=>Array.from({length:n},()=>({c:'╱',f:mixc(BG,LINE,.5),b:null}));
   for(const [d,a] of F.sets)for(let i=0;i<Math.max(d.length,a.length);i++){
     const side=(n,z,left)=>{if(n===undefined)return[];const r=R[n];return paint(r,z-5,o).map((l,j)=>[...num(j?null:left?r.o:r.n,r,BACK[r.k]?.[0]??null),...l])};
     const A=side(d[i],w,1),B=side(a[i],w2,0),h=Math.max(A.length,B.length);
@@ -323,10 +361,16 @@ function build(F,W,o){
 const cells=(x,y,l)=>l.forEach((q,i)=>{const c=g[y]?.[x+i];if(c)Object.assign(c,{c:q.c,f:q.f,b:q.b,w:0,i:0,u:0})});
 const opts=()=>({lat:lat&&cols>=70,word:word1,color});
 
+function setTheme(name,light){
+  const old=[GREEN,FG,MUTED],t=derive(TM=name,LUZ=light);
+  ({bg:BG,fg:FG,acc:ACC,muted:MUTED,line:LINE,faint:FAINT,bar:BAR,box:BOX,blue:BLUE,orange:ORANGE,green:GREEN,red:RED,yellow:YEL,kw:KW,ctl:CTL,fn:FN,str:STR,num:NUM,com:COM,typ:TYP,vari:VAR,hue:HUE}=t);
+  INK=light?'#000000':'#ffffff';PUN=FG;BACK={'+':t.add,'-':t.del};FADE=[0,.16,.32,.48,.64].map(k=>mixc(ACC,LINE,k));
+  const now2=[GREEN,FG,MUTED];for(const l of [tl,...Object.values(OFF).map(o=>o.tl)].flat())if(l[2])l[2]=now2[old.indexOf(l[2])]||l[2];
+  for(const f of FILES)delete f.rows;
+}
 const need=()=>lat?70:32;
-const HUE=['#61afef','#e5c07b','#c678dd','#98c379','#e5946b','#56c8c0','#ef7fae','#c3c8d1'], COR={'cliente/loja':0};
+const COR={'cliente/loja':0};
 const hue=p=>HUE[COR[p]??=Object.keys(COR).length%8];
-const mixc=(a,b,t)=>{const A=rgb(a),B=rgb(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
 // o que aparece: sem largura, um por vez cobre a tela; sem altura, só o que está com o teclado
 const typing=()=>term&&focus==='term', seesTerm=()=>term&&(wide()?!diff||rows>12&&mid()<rows-1||rows<=12&&typing():typing()), seesDiff=()=>diff&&(wide()?!term||rows>12&&mid()>1||rows<=12&&!typing():!typing());
 const side=()=>wide()?diff||term:seesDiff()||seesTerm(), both=()=>diff&&term&&wide()&&rows>12;
@@ -336,7 +380,7 @@ function raise(){if(mid()===1||mid()===rows-1)hsp=.5}
 // a mesma barra do meio, deitada: fina, com o puxador no centro
 function hbar(x,y,w){
   const on=drag==='h'||hot==='hsep',c=x+Math.floor(w/2);
-  put(x,y,'─'.repeat(w),on?WHITE:LINE);put(c-5,y,'━'.repeat(10),on?WHITE:MUTED);
+  put(x,y,'─'.repeat(w),on?ACC:LINE);put(c-5,y,'━'.repeat(10),on?ACC:MUTED);
   if(x)put(x-1,y,g[y][x-1].c==='┃'?'┠':'├',g[y][x-1].f);
 }
 // ---- o terminal de exemplo ----
@@ -365,8 +409,8 @@ function popPick(i){
 function drawPop(){
   const w=28,h=PT.length+2,x=Math.min(pop.x,cols-w),y=Math.min(pop.y,rows-h);box(x,y,w,h,'');put(x+2,y,'──',LINE);
   PT.forEach((t,i)=>{const on=popOn(i),s=on&&i===pop.row,sure=i===5&&pop.sure;
-    if(s)put(x+1,y+1+i,'▌'+' '.repeat(w-3),WHITE,{b:BAR});
-    put(x+2,y+1+i,sure?'× fechar mesmo assim':i===4&&zoom?'↙ voltar ao tamanho':t,sure?RED:on?FG:LINE,{w:sure});
+    if(s)pick1(x+1,y+1+i,w-2);
+    put(x+2,y+1+i,sure?'× fechar mesmo assim':i===4&&zoom?'↙ voltar ao tamanho':t,sure?RED:on?FG:FAINT,{w:sure});
     hits.push([y+1+i,y+2+i,()=>popPick(i),x,x+w,'pop'])});
 }
 // o campo que troca a pasta do diff
@@ -374,7 +418,7 @@ const SUB=['api','app','web','docs'], rest=()=>{const n=dp.t.split('/').pop();re
 function editPath(){if(!seesDiff())toggle();dp={t:'/var/www/'+proj+'/'};draw()}
 function setPath(s){dpath=s;dp=null;say.textContent='No devtator, o diff passa a ser o dessa pasta. Aqui, os arquivos são sempre os mesmos.';draw()}
 function drawPath(x0){
-  put(x0,1,' '.repeat(cols-x0),FG,{b:BAR});put(x0+1,1,dp.t,FG,{w:1});const x=x0+1+dp.t.length,r=rest();put(x,1,r,MUTED);if(eye)put(x,1,r[0]||' ',BG,{b:WHITE});
+  put(x0,1,' '.repeat(cols-x0),FG,{b:BAR});put(x0+1,1,dp.t,FG,{w:1});const x=x0+1+dp.t.length,r=rest();put(x,1,r,MUTED);if(eye)put(x,1,r[0]||' ',BG,{b:ACC});
 }
 const SH={ls:'api  app  cli  config  jobs  mobile  package.json  web',pwd:()=>'/var/www/'+proj,'git status':'10 arquivos mudaram. Veja no diff.','npm test':'38 testes passaram em 2,1 s'};
 function run(c){
@@ -389,13 +433,14 @@ function shells(t,x,y,w,h){
   if(t===tree){inner=[];area=[w,h];if(zoom||(m=>typeof tree!=='number'&&(m[0]>w||m[1]>h))(min(tree)))t=now}
   if(typeof t==='number')return shell(t,x,y,w,h);
   const a=min(t.a),b=min(t.b),i=t.v?0:1,L=[w,h][i],n=Math.max(a[i],Math.min(L-1-b[i],Math.round((L-1)*t.at)));
-  const lit=drag===t||hot===t?WHITE:0;inner.push({t,x,y,w,h,n});
+  const lit=drag===t||hot===t?ACC:0;inner.push({t,x,y,w,h,n});
   if(t.v){shells(t.a,x,y,n,h);shells(t.b,x+n+1,y,w-n-1,h);for(let r=0;r<h;r++){const g2=Math.abs(r-h/2)<2.5;put(x+n,y+r,g2?'┃':'│',lit||(g2?MUTED:LINE))}
     if(g[y-1]?.[x+n].c==='─')put(x+n,y-1,'┬',LINE)}
   else{shells(t.a,x,y,w,n);shells(t.b,x,y+n+1,w,h-n-1);put(x,y+n,'─'.repeat(w),lit||LINE);const c=x+Math.floor(w/2);put(c-3,y+n,'━'.repeat(6),lit||MUTED);const l=g[y+n]?.[x-1];if(l&&'│┃'.includes(l.c))l.c=l.c==='│'?'├':'┠'}
 }
 function shell(id,x,y,w,h){
   if(h<1)return;const {tl,tin,busy}=st(id),on=focus==='term'&&id===now,pre=proj+' $ ',L=tl.map(l=>l[0]==='$'?[[pre,BLUE],[l[1],FG]]:[[l[1],l[2]]]),cur=['█',on?(eye?FG:BG):LINE];
+  if(on)foc=[x,y,w,h];
   L.push(busy?[cur]:[[pre,BLUE],[tin.slice(-(w-pre.length-4)),FG],cur]);
   L.slice(-h).forEach((l,i)=>{let px=x+1;for(const [t,f] of l){put(px,y+i,t.slice(0,Math.max(0,x+w-1-px)),f);px+=[...t].length}});
   hits.push([y,y+h,()=>{use(id);focus='term';draw()},x,x+w,'area']);
@@ -410,18 +455,24 @@ const wide=()=>cols>=76&&cols-39>=need();
 const cut=()=>!side()?cols:wide()?Math.round(Math.max(38,Math.min(cols-1-need(),cols*split))):0; // coluna da divisão
 // quebra a linha colorida na largura do painel, como o Claude faz
 function wrap(l,w){const out=[[]];let x=0;for(const [t,f,b] of l)for(const p of t.match(/\s+|\S+/g)||[]){const n=[...p].length;if(x+n>w&&x){out.push([]);x=0;if(!p.trim())continue}out.at(-1).push([p,f,b]);x+=n}return out}
+let foc=null; // onde está o teclado: as linhas em volta dele ficam na cor de destaque
+function edge([x,y,w,h]){
+  const on=(i,j)=>{const q=g[j]?.[i];if(j>0&&q&&(ARMS[q.c]||'━┠'.includes(q.c)))q.f=ACC};
+  for(let j=y;j<y+h;j++){on(x-1,j);on(x+w,j)}
+  for(let i=x-1;i<=x+w;i++){on(i,y-1);on(i,y+h)}
+}
 function claude(){
   const w=cut(),R=rows,m=mid(),me=!typing();
   if(w){
     L1=w;
-    const L=[[['✻ ',ORANGE],['Claude Code',WHITE,1]],[['  /var/www/'+proj,MUTED]],[],
-    ...talk&&!talk.t.includes('CEP')?(talk.c.length?talk.c.flatMap(([m,t])=>[[[m+' ',m==='>'?MUTED:WHITE],[t,FG]],[]]):[[['  conversa nova',MUTED]]]):[
+    const L=[[['✻ ',ORANGE],['Claude Code',INK,1]],[['  /var/www/'+proj,MUTED]],[],
+    ...talk&&!talk.t.includes('CEP')?(talk.c.length?talk.c.flatMap(([m,t])=>[[[m+' ',m==='>'?MUTED:INK],[t,FG]],[]]):[[['  conversa nova',MUTED]]]):[
     [['> ',MUTED],['o frete tem que usar a faixa do CEP, no projeto todo',FG]],[],
-    [['● ',WHITE],['Vou ler a API, o site e o app primeiro.',FG]],[],
-    [['● ',GREEN],['Read',WHITE,1],['(api/main.go)',FG]],[['  └ 45 linhas',MUTED]],[],
-    [['● ',GREEN],['Update',WHITE,1],['(api/main.go)',FG]],[['  └ 17 linhas novas, 7 removidas',MUTED]],[],
-    [['● ',GREEN],['Bash',WHITE,1],['(go test ./...)',FG]],[['  └ 38 testes passaram',MUTED]],[],
-    [['● ',WHITE],['Pronto. A API, o site, o app e o relatório usam a mesma faixa, e um CEP sem entrega mostra erro em vez de cobrar errado.',FG]]]].flatMap(l=>l.length?wrap(l,w-2):[l]);
+    [['● ',INK],['Vou ler a API, o site e o app primeiro.',FG]],[],
+    [['● ',GREEN],['Read',INK,1],['(api/main.go)',FG]],[['  └ 45 linhas',MUTED]],[],
+    [['● ',GREEN],['Update',INK,1],['(api/main.go)',FG]],[['  └ 17 linhas novas, 7 removidas',MUTED]],[],
+    [['● ',GREEN],['Bash',INK,1],['(go test ./...)',FG]],[['  └ 38 testes passaram',MUTED]],[],
+    [['● ',INK],['Pronto. A API, o site, o app e o relatório usam a mesma faixa, e um CEP sem entrega mostra erro em vez de cobrar errado.',FG]]]].flatMap(l=>l.length?wrap(l,w-2):[l]);
     const y=rows-6;L.forEach((l,i)=>{let x=1;for(const [t,f,b] of l){put(x,2+i,t,f,{w:b});x+=[...t].length}});
     put(0,y,'─'.repeat(w),LINE);put(1,y+1,'>',FG);const t=inp.slice(-(w-6));put(3,y+1,t,FG);if(eye||!me)put(3+t.length,y+1,'█',me?FG:LINE);put(0,y+2,'─'.repeat(w),LINE);
     usage(2,y+3,w-4);put(2,y+4,'? atalhos',MUTED);
@@ -429,22 +480,23 @@ function claude(){
   }
   if(w)hits.push([1,rows,()=>{focus='claude';draw()},0,w,'area']);
   const x0=w?w+1:0;
-  if(w&&side())for(let y=1;y<rows;y++)put(w,y,Math.abs(y-rows/2)<2.5?'┃':'│',drag==='v'||hot==='sep'?WHITE:Math.abs(y-rows/2)<2.5?MUTED:LINE);
+  if(w&&side())for(let y=1;y<rows;y++)put(w,y,Math.abs(y-rows/2)<2.5?'┃':'│',drag==='v'||hot==='sep'?ACC:Math.abs(y-rows/2)<2.5?MUTED:LINE);
   if(both()){
     rows=Math.max(m,13);pr=m;pane(w);rows=R;
     blank(x0,m,cols-x0,R-m);hits=hits.filter(h=>!(h[3]===x0&&h[0]>=m)); // o que passou da barra
     hbar(x0,m,cols-x0);shells(tree,x0,m+1,cols-x0,R-m-1)}
   else if(seesTerm())shells(tree,x0,1,cols-x0,rows-1);
   else if(seesDiff()){pr=rows;pane(w)}
+  if(w&&side())edge(typing()&&foc?foc:[0,1,w,rows-1]);
 }
 function pane(w){
   const x0=w?w+1:0,x=x0+1,W=cols-x-1,F=load(FILES[file]);FILES.forEach(load);
-  const from='/var/www/'+proj+dpath,room=Math.max(4,W-2),lit=hot==='path';put(x,1,(from.length>room?'…'+from.slice(1-room):from),lit?WHITE:MUTED);put(x+Math.min(from.length,room)+1,1,'▾',lit?WHITE:LINE);hits.push([1,2,editPath,x,x+Math.min(from.length,room)+2,'path']);
+  const from='/var/www/'+proj+dpath,room=Math.max(4,W-2),lit=hot==='path';put(x,1,(from.length>room?'…'+from.slice(1-room):from),lit?ACC:MUTED);put(x+Math.min(from.length,room)+1,1,'▾',lit?ACC:FAINT);hits.push([1,2,editPath,x,x+Math.min(from.length,room)+2,'path']);
   const cnt=(px,y,a,d)=>{const s='+'+a,t=d?' -'+d:'';put(px-s.length-t.length,y,s,GREEN);put(px-t.length,y,t,RED)};
   put(x,2,FILES.length+' arquivos',MUTED);cnt(cols-1,2,FILES.reduce((s,f)=>s+f.a,0),FILES.reduce((s,f)=>s+f.d,0));
   const Lh=Math.min(FILES.length,Math.max(3,rows>>2)),bar=4+Lh;ltop=Math.max(0,Math.min(ltop,FILES.length-Lh));
-  FILES.slice(ltop,ltop+Lh).forEach((f,j)=>{const i=j+ltop,on=i===file,y=4+j;if(on)put(x0,y,' '.repeat(cols-x0),FG,{b:BAR});
-    put(x,y,f.n,on?WHITE:FG,{w:on});cnt(cols-1,y,f.a,f.d);hits.push([y,y+1,()=>{if(file!==i){file=i;top=-1}draw()},x0,cols])});
+  FILES.slice(ltop,ltop+Lh).forEach((f,j)=>{const i=j+ltop,on=i===file,y=4+j;if(on)pick1(x0,y,cols-x0);
+    put(x,y,f.n,FG,{w:on});cnt(cols-1,y,f.a,f.d);hits.push([y,y+1,()=>{if(file!==i){file=i;top=-1}draw()},x0,cols])});
   // o nome fica preso em cima do arquivo
   put(x0,bar,'─'.repeat(cols-x0),LINE);put(x,bar,' '+F.n.split('/').pop()+' ',FG,{w:1});
   // o arquivo
@@ -458,8 +510,8 @@ function pane(w){
     V.forEach((l,i)=>{if(l.k!==' ')put(cols-1,Y+Math.floor(i*H/V.length),'▐',l.k==='+'?GREEN:RED)})}
 }
 function chip(x,label,k,on,id,f){ // botão do header. Devolve onde começa o da esquerda
-  const t=' '+label+(cols>=76?' '+k:'')+' ',n=t.length,b=on?WHITE:hot===id?LINE:CHIP;
-  put(x-n,0,t,on?BG:WHITE,{b,w:1});if(cols>=76)put(x-1-k.length,0,k,on?LINE:hot===id?FG:MUTED,{b});
+  const t=' '+label+(cols>=76?' '+k:'')+' ',n=t.length,b=on?ACC:hot===id?LINE:BAR;
+  put(x-n,0,t,on?BG:FG,{b,w:on});if(cols>=76)put(x-1-k.length,0,k,on?mixc(BG,ACC,.25):hot===id?FG:MUTED,{b});
   hits.push([0,1,f,x-n,x,id]);return x-n-1;
 }
 function bar(){
@@ -470,7 +522,7 @@ function bar(){
   hits.push([0,1,()=>{COR[proj]=(COR[proj]+1)%8;say.textContent='Cor trocada. Ela fica guardada para este projeto.';draw()},0,x,'tag']);
   let end=chip(cols-1,'menu','F2',!!menu,'menu',()=>menu?close():open());
   end=chip(end,'diff','F3',seesDiff(),'diff',toggle);
-  const dot=anyBusy()&&!seesTerm();end=chip(end,dot?'● terminal':'terminal','F4',seesTerm(),'term',tterm);if(dot)put(end+2,0,'●',GREEN,{b:hot==='term'?LINE:CHIP});
+  const dot=anyBusy()&&!seesTerm();end=chip(end,dot?'● terminal':'terminal','F4',seesTerm(),'term',tterm);if(dot)put(end+2,0,'●',GREEN,{b:hot==='term'?LINE:BAR});
   x+=2;if(x+branch.length<end)put(x,0,branch,MUTED,{b:BAR});
 }
 function toggle(){
@@ -479,9 +531,9 @@ function toggle(){
 // logo grande em blocos, ou o pequeno em terminal estreito. Devolve a linha seguinte
 function logo(x,y){
   const big=cols>=74, art=big?LOGO:word('devtator');
-  art.forEach((l,r)=>[...l].forEach((c,j)=>{if(c!==' ')put(x+j,y+r,c,big?(c==='█'?FADE[r]:LINE):['#ffffff','#c3c5ca','#8a8e96'][r])}));
-  if(big&&eye){put(x+EYE,y+2,'▄',WHITE);put(x+EYE,y+3,'▀',WHITE)}
-  put(x+art[0].length-7,y+art.length,'v0.4.0',WHITE,{w:1,i:1});
+  art.forEach((l,r)=>[...l].forEach((c,j)=>{if(c!==' ')put(x+j,y+r,c,big?(c==='█'?FADE[r]:LINE):[ACC,FADE[1],FADE[2]][r])}));
+  if(big&&eye){put(x+EYE,y+2,'▄',ACC);put(x+EYE,y+3,'▀',ACC)}
+  put(x+art[0].length-7,y+art.length,'v0.4.0',ACC,{w:1,i:1});
   return y+art.length;
 }
 const logoW=()=>cols>=74?LOGO[0].length:word('devtator')[0].length;
@@ -492,16 +544,16 @@ const okPath=()=>KNOWN.includes(path.replace(/(.)\/$/,'$1'));
 const ghost=()=>path&&!okPath()?(KNOWN.find(d=>d.startsWith(path))||path).slice(path.length):'';
 function inicio(){
   const w=logoW(),x=cen(w),top=cols>=74?3:4;let y=logo(x,top)+4;
-  const ask=(i,t,note)=>{put(x,y,t,MUTED);if(field===i)put(x-2,y+1,'›',WHITE,{w:1});put(x,y+2,note,MUTED);hits.push([y,y+3,()=>{field=i;draw()}])};
+  const ask=(i,t,note)=>{put(x,y,t,MUTED);if(field===i)put(x-2,y+1,'›',ACC,{w:1});put(x,y+2,note,MUTED);hits.push([y,y+3,()=>{field=i;draw()}])};
   ask(0,'meus projetos ficam em',okPath()?'16 pastas aqui':'essa pasta não existe');
-  put(x,y+1,path,field===0?WHITE:FG,{w:1});
-  if(field===0){put(x+path.length,y+1,ghost(),LINE);if(eye)put(x+path.length,y+1,'█',WHITE)}
+  put(x,y+1,path,field===0?ACC:FG,{w:1});
+  if(field===0){put(x+path.length,y+1,ghost(),LINE);if(eye)put(x+path.length,y+1,'█',ACC)}
   y+=5;
   ask(1,'e eu abro com',['instalado, pede permissão antes de agir','não encontrado no PATH','instalado, pede permissão antes de agir'][harn]);
-  if(field===1){put(x,y+1,'‹ ',MUTED);put(x+2,y+1,HARN[harn],WHITE,{w:1});put(x+3+HARN[harn].length,y+1,'›',MUTED)}else put(x,y+1,HARN[harn],FG,{w:1});
+  if(field===1){put(x,y+1,'‹ ',MUTED);put(x+2,y+1,HARN[harn],ACC,{w:1});put(x+3+HARN[harn].length,y+1,'›',MUTED)}else put(x,y+1,HARN[harn],FG,{w:1});
   y+=5;
-  word('start').forEach((l,r)=>put(x,y+r,field===2?l:thin(l),field===2?'#ffffff':MUTED));
-  if(field===2)put(x-2,y+1,'›',WHITE,{w:1});
+  word('start').forEach((l,r)=>put(x,y+r,field===2?l:thin(l),field===2?ACC:MUTED));
+  if(field===2)put(x-2,y+1,'›',ACC,{w:1});
   hits.push([y,y+3,()=>{field=2;begin()}]);
   keys(x,rows-2,['digite o caminho   tab completa   enter continua','← → troca   ↑ volta   enter continua','enter começa   ↑ volta'][field]);
 }
@@ -516,19 +568,18 @@ function found(){
   const by=f=>all.map(e=>{const o=f(e),m=fz(q,e.p.slice(o));return m&&{...e,sc:m.sc-(e.p.slice(o).length===q.length?.5:0),pos:m.pos.map(i=>i+o)}}).filter(Boolean).sort((a,b)=>a.sc-b.sc);
   const n=by(e=>e.p.lastIndexOf('/')+1);return n.length?n:by(()=>0);
 }
-const SHADE=['#ffffff','#d4d6da','#c4c7cc','#b0b3b9','#9da1a8'];
 function lista(){
   const w=Math.min(64,cols-6),x=cen(w),L=found(),dir='/var/www'+(cwd?'/'+cwd:'');
-  put(x,2,'devtator',WHITE,{w:1});put(x+10,2,dir,MUTED);
-  const s=q.slice(-(w-1));put(x,4,s,WHITE,{w:1});if(eye)put(x+s.length,4,'█',WHITE);
+  put(x,2,'devtator',ACC,{w:1});put(x+10,2,dir,MUTED);
+  const s=q.slice(-(w-1));put(x,4,s,ACC,{w:1});if(eye)put(x+s.length,4,'█',ACC);
   if(!q)put(x+1,4,'digite para buscar',MUTED);
   const H=nh(),y=H?12:6,max=rows-y-4,all=row;
   if(H){
     put(x,6,'continuar',MUTED);put(x,11,'pastas',MUTED);
     const tw=w>=60?33:w-12;
     HIST.slice(0,H).forEach((e,i)=>{const on=i===all,Y=7+i;
-      if(on)put(x-2,Y,'›',WHITE,{w:1});
-      put(x,Y,e.t.length>tw?e.t.slice(0,tw-1)+'…':e.t,on?'#ffffff':FG,{w:on});
+      if(on)pick1(x-2,Y,w+4);
+      put(x,Y,e.t.length>tw?e.t.slice(0,tw-1)+'…':e.t,FG,{w:on});
       if(w>=60)put(x+tw+2,Y,e.p.slice(0,17),on?FG:MUTED);put(x+w-e.a.length,Y,e.a,on?FG:MUTED);
       hits.push([Y,Y+1,()=>{row=i;openRow()}]);
     });
@@ -537,9 +588,9 @@ function lista(){
   if(!L.length)put(x,y,'nada com esse nome por aqui',MUTED);
   const off=Math.max(0,Math.min(row-Math.floor(max/2),L.length-max));
   L.slice(off,off+max).forEach((e,j)=>{
-    const i=j+off,on=!inH&&i===row,c=SHADE[Math.min(4,Math.ceil(Math.abs(i-row)/2))],cut=e.p.lastIndexOf('/')+1;
-    if(on)put(x-2,y+j,'›',WHITE,{w:1});
-    [...e.p].forEach((ch,n)=>put(x+n,y+j,ch,n<cut&&!e.pos.includes(n)?MUTED:c,{w:on&&n>=cut,u:e.pos.includes(n)}));
+    const i=j+off,on=!inH&&i===row,cut=e.p.lastIndexOf('/')+1;
+    if(on)pick1(x-2,y+j,w+4);
+    [...e.p].forEach((ch,n)=>{const m=e.pos.includes(n);put(x+n,y+j,ch,m?ACC:n<cut?MUTED:FG,{w:on&&n>=cut||m,u:m})});
     put(x+w-14,y+j,e.b.slice(0,14),on?FG:MUTED);
     hits.push([y+j,y+j+1,()=>{row=i+nh();openRow()}]);
   });
@@ -560,33 +611,37 @@ function drawMenu(){
   blank(x-3,y-1,lw+6,lh+3);logo(x,y);
   y+=lh+3;
   ITEMS.forEach((t,i)=>{const w=word(t),n=w[0].length,ix=cen(n),on=i===sel;
-    blank(ix-3,y,n+6,4);w.forEach((l,r)=>put(ix,y+r,on?l:thin(l),on?'#ffffff':MUTED));
-    if(on){put(ix-3,y+1,'›',WHITE,{w:1})}
+    blank(ix-3,y,n+6,4);w.forEach((l,r)=>put(ix,y+r,on?l:thin(l),on?ACC:MUTED));
+    if(on){put(ix-3,y+1,'›',ACC,{w:1})}
     hits.push([y,y+3,()=>pick(i)]);y+=4});
   const h='↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
   blank(hx-2,y,h.length+4,1);put(hx,y,h,MUTED);
 }
 const MINI=()=>load({n:'a.ts',s:'-return peso * 1.2\n+return peso * faixa'});
+const NOMES=Object.keys(T);
 const OPT=[
- {n:'modo',v:['em sequência','lateral'],get:()=>+lat,set:i=>{lat=!!i},h:'Antigo em cima e novo embaixo, ou um ao lado do outro.'},
- {n:'destaque',v:['linha e trecho','só a linha'],get:()=>+!word1,set:i=>{word1=!i},h:'Deixa mais forte o pedaço exato que mudou na linha.'},
- {n:'cores do código',v:['ligadas','desligadas'],get:()=>+!color,set:i=>{color=!i},h:'Pinta o código do diff conforme a linguagem.'}];
+ {n:'tema',v:NOMES,get:()=>NOMES.indexOf(TM),set:i=>theme(NOMES[i],LUZ),h:()=>'Cores de tudo. O terminal usa as do seu, com o fundo dele.'},
+ {n:'luz',v:['escura','clara'],get:()=>+LUZ,set:i=>theme(TM,i),h:()=>'Versão do tema: automática, escura ou clara. A automática só no devtator.'},
+ {n:'modo',v:['em sequência','lateral'],get:()=>+lat,set:i=>{lat=!!i},h:()=>'Antigo em cima e novo embaixo, ou um ao lado do outro.'},
+ {n:'destaque',v:['linha e trecho','só a linha'],get:()=>+!word1,set:i=>{word1=!i},h:()=>'Deixa mais forte o pedaço exato que mudou na linha.'},
+ {n:'cores do código',v:['ligadas','desligadas'],get:()=>+!color,set:i=>{color=!i},h:()=>'Pinta o código do diff conforme a linguagem.'}];
 function options(){
-  const w=Math.min(62,cols-2),x=cen(w),R=[['geral'],['pasta base','/var/www'],['harness','‹ Claude Code ›'],['permissão','‹ pede ›'],['comando','claude'],[],['aparência'],['tema','‹ devtator ›'],['fundo','‹ do terminal ›'],['cantos','‹ retos ›'],[],['diff'],...OPT.map(o=>[o.n,'‹ '+o.v[o.get()]+' ›'])];
+  const w=Math.min(62,cols-2),x=cen(w),o=i=>[OPT[i].n,'‹ '+OPT[i].v[OPT[i].get()]+' ›',i],R=[['geral'],['pasta base','/var/www'],['harness','‹ Claude Code ›'],['permissão','‹ pede ›'],['comando','claude'],[],['aparência'],o(0),o(1),['cantos','‹ retos ›'],[],['diff'],o(2),o(3),o(4)];
   const h=R.length+6,y=Math.floor((rows-h-1)/2);box(x,y,w,h,'options');
-  R.forEach(([a,b],i)=>{if(!a)return;const n=i-12,on=n===osel;if(on)put(x+1,y+1+i,'▌'+' '.repeat(w-3),WHITE,{b:BAR});
-    put(x+(b?3:2),y+1+i,a,b?FG:MUTED);if(b)put(x+21,y+1+i,b.slice(0,w-23),on?WHITE:FG,{w:on});
-    if(n>=0)hits.push([y+1+i,y+2+i,()=>{osel=n;turn()},x,x+w])});
-  const d=y+1+R.length;put(x,d,'├'+'─'.repeat(w-2)+'┤',LINE);put(x+2,d+1,OPT[osel].h.slice(0,w-4),FG);
+  R.forEach(([a,b,n],i)=>{if(!a)return;const on=n===osel;if(on)pick1(x+1,y+1+i,w-2);
+    put(x+(b?3:2),y+1+i,a,b?FG:MUTED);if(b)put(x+21,y+1+i,b.slice(0,w-23),on?ACC:FG,{w:on});
+    if(n===0)[ACC,RED,YEL,GREEN,BLUE,HUE[2]].forEach((c,j)=>put(x+w-15+j*2,y+1+i,'██',c));
+    if(n!==undefined)hits.push([y+1+i,y+2+i,()=>{osel=n;turn()},x,x+w])});
+  const d=y+1+R.length;put(x,d,'├'+'─'.repeat(w-2)+'┤',LINE);put(x+2,d+1,OPT[osel].h().slice(0,w-4),FG);
   const V=build(MINI(),w-4,{lat,word:word1,color});V.slice(0,2).forEach((l,i)=>cells(x+2,d+2+i,l.l));
   if(V.length<2)put(x+2,d+3,' '.repeat(w-4));
   blank(x,y+h,w,1);put(x+2,y+h,'↑↓ escolher   ←→ mudar   esc voltar',MUTED);
 }
-function turn(){const o=OPT[osel];o.set(1-o.get());draw()}
+function turn(d=1){const o=OPT[osel],n=o.v.length;o.set((o.get()+d+n)%n);draw()}
 function help(){
   const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 3 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado entre os dois'],['shift+f3','escolhe a pasta do diff'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
   const y=Math.floor((rows-23)/2);box(x,y,w,22,'help');
-  R.forEach(([a,b],i)=>{if(!a)return;put(x+(b?3:2),y+1+i,a,b?WHITE:MUTED,{w:!!b});if(b)put(x+14,y+1+i,b.slice(0,w-16),FG)});
+  R.forEach(([a,b],i)=>{if(!a)return;put(x+(b?3:2),y+1+i,a,b?ACC:MUTED,{w:!!b});if(b)put(x+14,y+1+i,b.slice(0,w-16),FG)});
   put(x+2,y+22,'esc volta ao menu',MUTED);
 }
 
@@ -615,7 +670,7 @@ function glyph(q,x,y){
 }
 function glyph2(q,x,y){if(q.c==='╱'){cx.strokeStyle=q.f;cx.lineWidth=1;cx.beginPath();line(x*cw,y*ch+ch,x*cw+cw,y*ch);cx.stroke()}else glyph(q,x,y)}
 function draw(){
-  clear();({inicio,lista,claude,fim})[scene]();if(scene==='claude')bar();
+  foc=null;clear();({inicio,lista,claude,fim})[scene]();if(scene==='claude')bar();
   if(k)for(const r of g)for(const q of r){q.f=dim(q.f,k);if(q.b)q.b=dim(q.b,k*.6)}
   if(scene!=='claude')pop=dp=null;
   if(pop){hits=[];drawPop()}else if(dp&&seesDiff()){hits=[];drawPath(side()&&wide()?cut()+1:0)}else dp=null;
@@ -639,8 +694,8 @@ function pick(i){sel=i;if(i===0)menu='options';if(i===1)menu='help';
 function key(n){
   if(scene==='fim'){go('lista');return}
   if(menu==='options'){
-    if(n==='ArrowDown'||n==='ArrowUp'){osel=(osel+(n==='ArrowDown'?1:2))%3;return draw()}
-    if(n==='ArrowLeft'||n==='ArrowRight'||n==='Enter')return turn()}
+    if(n==='ArrowDown'||n==='ArrowUp'){osel=(osel+(n==='ArrowDown'?1:OPT.length-1))%OPT.length;return draw()}
+    if(n==='ArrowLeft'||n==='ArrowRight'||n==='Enter')return turn(n==='ArrowLeft'?-1:1)}
   if(menu==='options'||menu==='help'){if(n==='Escape'||n==='F2'){menu='menu';draw()}return}
   if(menu){
     if(n==='Escape'||n==='F2')return close();
@@ -738,6 +793,13 @@ cv.addEventListener('dblclick',e=>{const p=at(e);if(onH(p)){hsp=.5;say.textConte
 cv.addEventListener('click',e=>{cv.focus({preventScroll:true});if(moved){moved=false;return}if(scene==='fim')return go('lista');const h=hit(at(e));if(h)h[2]();else if(pop||dp){pop=dp=null;draw()}});
 cv.addEventListener('wheel',e=>{const p=at(e);if(menu||scene!=='claude'||!seesDiff()||p.x<cut()||p.y<1||p.y>=pr)return;e.preventDefault();const d=e.deltaY>0?1:-1;if(p.y<4+Math.max(3,pr>>2))ltop+=d;else top=Math.max(0,top+3*d);draw()},{passive:false});
 const on=(id,f)=>document.getElementById(id).addEventListener('click',()=>{f();cv.focus({preventScroll:true})});
+// a página inteira veste o tema escolhido
+function theme(n,l){setTheme(n,l);const R=document.documentElement,V={bg:mixc(BG,l?'#000000':'#ffffff',.045),term:BG,ink:FG,soft:MUTED,rule:LINE,acc:ACC,on:BG,top:BAR};
+  for(const v in V)R.style.setProperty('--'+v,V[v]);R.style.colorScheme=l?'light':'dark';
+  for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',b.dataset.t===n);
+  for(const b of document.querySelectorAll('[data-l]'))b.setAttribute('aria-pressed',+b.dataset.l===+l);
+  document.getElementById('about').textContent=T[n].d}
+for(const b of document.querySelectorAll('[data-t],[data-l]'))b.addEventListener('click',()=>{theme(b.dataset.t||TM,b.dataset.l?+b.dataset.l:LUZ);draw()});
 for(const s of['inicio','lista','claude'])on('s-'+s,()=>{if(s==='claude'){talk=null;proj='cliente/loja';branch='main'}go(s)});
 on('k-f2',()=>{if(scene==='inicio'||scene==='fim')go('lista');key('F2')});
 on('k-f3',()=>{if(scene!=='claude'||menu)go('claude');toggle()});
@@ -746,6 +808,7 @@ on('k-f4',()=>{if(scene!=='claude'||menu)go('claude');tterm()});
 let beat=0;
 if(!still)setInterval(()=>{eye=!eye;if(anyBusy()&&++beat%3===0)for(const i of leaves(tree)){const s=st(i);if(s.busy)s.tl.push(['','GET /frete 200 em '+(8+beat%9)+' ms',MUTED]);if(s.tl.length>200)s.tl.splice(0,100)}if((menu==='menu'||!menu&&scene!=='fim'))draw()},550);
 let lastW=0;const ro=new ResizeObserver(()=>{if(win.clientWidth!==lastW){lastW=win.clientWidth;requestAnimationFrame(size)}});ro.observe(win);
+theme('devtator',0);
 Promise.all(['400','700','italic 700'].map(w=>document.fonts.load(w+' 14px "DejaVu Mono"'))).then(size,size);
 }
 </script>

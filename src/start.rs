@@ -118,7 +118,7 @@ impl Start {
         let shown: String = self.path.text.chars().skip(skip).collect();
         let mut answer = Line::from(t.strong(if on { t.accent } else { t.fg }, truncate(&shown, room)));
         if let Some((_, rest)) = input::completion(&self.path).filter(|_| on) {
-            answer.push_span(t.span(t.line, rest));
+            answer.push_span(t.span(t.faint, rest));
         }
         ask(buf, y, on, "meus projetos ficam em", answer, note);
         if on && eye {

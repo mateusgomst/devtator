@@ -12,9 +12,11 @@ use std::collections::BTreeSet;
 const MAX_HELD: usize = 1 << 20;
 /// Modos `?n` que mudam o que o terminal manda para o programa: setas, piscar do cursor, foco,
 /// colagem e aviso de tema.
-const FORWARDED: [u16; 5] = [1, 12, FOCUS, 2004, 2031];
+const FORWARDED: [u16; 5] = [1, 12, FOCUS, 2004, SCHEME];
 /// Avisar quando o programa ganha e perde o teclado.
 const FOCUS: u16 = 1004;
+/// Avisar quando o terminal fica escuro ou claro.
+const SCHEME: u16 = 2031;
 /// Quantos níveis do protocolo novo de teclado guardar. Os terminais também têm um teto.
 const MAX_KEYS: usize = 16;
 
@@ -118,6 +120,11 @@ impl Filter {
     /// O programa quer saber quando ganha e perde o teclado?
     pub fn wants_focus(&self) -> bool {
         self.modes.contains(&FOCUS)
+    }
+
+    /// O programa quer saber quando o terminal fica escuro ou claro?
+    pub fn wants_scheme(&self) -> bool {
+        self.modes.contains(&SCHEME)
     }
 
     pub fn feed(&mut self, input: &[u8], sink: &mut impl FnMut(Part)) {

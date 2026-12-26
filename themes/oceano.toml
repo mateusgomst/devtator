@@ -1,0 +1,33 @@
+#? Tema oceano: azul frio.
+#? Para criar o seu, copie este arquivo para ~/.config/devtator/themes/<nome>.toml, mude as cores e
+#? escolha o tema nas opções (F2). Formato: "#rrggbb".
+#?
+#? São 10 cores por versão. O devtator calcula as outras, e ajusta o que ficar difícil de ler.
+#? Com uma versão só, ela vale nas duas luzes. Cor que faltar usa a do tema devtator.
+
+#* bg: o fundo. fg: o texto. accent: o que está escolhido, aberto ou com o teclado.
+#* As outras colorem o código, os estados, os projetos e os programas da sessão.
+
+[escura]
+bg = "#0f1a24"
+fg = "#cfdce6"
+accent = "#5fd0f0"
+red = "#ee7b7b"
+green = "#86cf9a"
+yellow = "#e2c26c"
+blue = "#6cb2f5"
+purple = "#b99af0"
+cyan = "#55c9d4"
+orange = "#e79f69"
+
+[clara]
+bg = "#f5f9fd"
+fg = "#1d2833"
+accent = "#0a64c2"
+red = "#c2303a"
+green = "#1d7a45"
+yellow = "#7f6200"
+blue = "#0b5fc0"
+purple = "#7b45c4"
+cyan = "#08728a"
+orange = "#ab5210"

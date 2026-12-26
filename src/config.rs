@@ -48,6 +48,24 @@ pub fn switch_permission(cmd: &str) -> Option<String> {
     preset(cmd).map(|(i, free)| command(i, !free))
 }
 
+/// Qual versão do tema usar.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub enum Light {
+    /// A do fundo do terminal.
+    #[default]
+    #[serde(rename = "automática", alias = "automatica")]
+    Auto,
+    #[serde(rename = "escura")]
+    Dark,
+    #[serde(rename = "clara")]
+    Light,
+}
+
+impl Light {
+    /// Todas, na ordem da tela de opções, com o nome de cada uma.
+    pub const ALL: [(Self, &str); 3] = [(Self::Auto, "automática"), (Self::Dark, "escura"), (Self::Light, "clara")];
+}
+
 /// Opção que faltar no arquivo usa o valor de `Default`, então configs antigas continuam valendo.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -55,7 +73,10 @@ pub struct Config {
     pub base_dir: String,
     pub harness: String,
     pub theme: String,
-    pub theme_background: bool,
+    pub theme_light: Light,
+    /// Saiu: `false` virou o tema `terminal`. Só é lida, por `theme::update`.
+    #[serde(skip_serializing)]
+    pub theme_background: Option<bool>,
     pub rounded_corners: bool,
     pub diff_side_by_side: bool,
     pub diff_exact: bool,
@@ -68,7 +89,8 @@ impl Default for Config {
             base_dir: DEFAULT_BASE.to_string(),
             harness: HARNESSES[0].1.to_string(),
             theme: theme::DEFAULT.to_string(),
-            theme_background: true,
+            theme_light: Light::Auto,
+            theme_background: None,
             rounded_corners: true,
             diff_side_by_side: false,
             diff_exact: true,
@@ -104,11 +126,11 @@ pub static OPTIONS: [OptionInfo; 8] = [
     },
     OptionInfo {
         key: "theme",
-        desc: "Cores da interface. ←→ troca e já aplica.\nTemas seus: ~/.config/devtator/themes/",
+        desc: "Cores de tudo. O terminal usa as do seu, com o fundo dele.\nTemas seus: ~/.config/devtator/themes/",
     },
     OptionInfo {
-        key: "theme_background",
-        desc: "Fundo pintado com a cor do tema, ou o fundo do seu terminal.\nTema claro com o fundo de um terminal escuro fica ilegível.",
+        key: "theme_light",
+        desc: "Versão do tema: automática, escura ou clara.\nA automática segue o fundo do seu terminal.",
     },
     OptionInfo { key: "rounded_corners", desc: "Cantos da caixa: arredondados (╭╮) ou retos (┌┐)." },
     OptionInfo {
@@ -195,7 +217,7 @@ pub fn load() -> io::Result<Option<Config>> {
     };
     match fs::read_to_string(&path) {
         Ok(text) if text.trim().is_empty() => Ok(None),
-        Ok(text) => toml::from_str(&text).map(Some).map_err(|e| {
+        Ok(text) => toml::from_str(&text).map(updated).map_err(|e| {
             let slashes = cfg!(windows) && text.contains('\\');
             invalid(&e, if slashes { "Escreva os caminhos com /, como em C:/Users/voce" } else { "" })
         }),
@@ -203,6 +225,11 @@ pub fn load() -> io::Result<Option<Config>> {
         Err(e) if e.kind() == io::ErrorKind::InvalidData => Err(invalid(&"salve o arquivo em UTF-8", "")),
         Err(e) => Err(e),
     }
+}
+
+fn updated(mut config: Config) -> Option<Config> {
+    theme::update(&mut config);
+    Some(config)
 }
 
 /// Texto do `config.toml`: cada opção com a descrição dela em comentário, como o `btop.conf`.
@@ -370,7 +397,11 @@ mod tests {
         assert_eq!(old.base_dir, "/srv");
         assert_eq!(old.harness, "codex --yolo");
         assert_eq!(old.theme, theme::DEFAULT); // o resto vem do padrão
-        assert!(old.theme_background);
+        assert_eq!((old.theme_light, old.theme_background), (Light::Auto, None));
+        assert_eq!(toml::from_str::<Config>("theme_light = \"clara\"\n").unwrap().theme_light, Light::Light);
+        for (light, name) in Light::ALL {
+            assert_eq!(toml::Value::try_from(light).unwrap().as_str(), Some(name));
+        }
         // opção que não existe mais (show_hidden, show_git_branch) é ignorada, não quebra a config
         assert!(toml::from_str::<Config>("show_hidden = true\nshow_git_branch = true\n").is_ok());
         assert!(toml::from_str::<Config>("rounded_corners = \"talvez\"").is_err());

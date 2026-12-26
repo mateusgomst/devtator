@@ -7,6 +7,8 @@
 //!
 //! E mudar o tamanho da janela, a qualquer hora, não pode quebrar nenhuma tela.
 //!
+//! E a resposta de um terminal lento, que chega depois do prazo, não vira texto na busca.
+//!
 //! Só no Linux. Os do Windows estão em `tests/windows.rs`.
 #![cfg(unix)]
 
@@ -259,6 +261,22 @@ impl Seen {
         self.drain();
         self.screen.screen().contents().replace("barulho", "").replace('$', "").lines().map(|l| l.trim_end().to_string() + "\n").collect()
     }
+}
+
+/// O terminal dos testes não responde às perguntas de cor: a tela aparece mesmo assim, e o que chega
+/// depois só pode ser o que foi digitado.
+#[test]
+fn resposta_atrasada_nao_suja_a_busca() {
+    let (mut tty, mut child, tmp) = open("atrasada", &[], true);
+    tty.write_all(b"p\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b]4;1;rgb:c0c0/1c1c/2828\x07\x1b[?62;22cro").unwrap();
+    let mut seen = Seen { tty, screen: vt100::Parser::default(), last: Vec::new() };
+    seen.resize((30, 100)); // redesenha a tela inteira
+    let text = seen.text();
+    assert!(text.lines().any(|l| l.trim() == "pro█"), "{text}");
+    assert!(!text.contains("rgb") && !text.contains("62"), "{text}");
+    drop(seen);
+    child.wait().unwrap();
+    fs::remove_dir_all(&tmp).unwrap();
 }
 
 /// Maximizar a janela manda vários tamanhos seguidos, e um deles pode chegar no meio de um quadro.

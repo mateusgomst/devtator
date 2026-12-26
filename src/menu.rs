@@ -225,15 +225,15 @@ impl Menu {
         let area = f.area();
         let (w, h) = (54.min(area.width), 22.min(area.height));
         let rect = Rect { x: letters::center(area, w), y: (area.height - h) / 2, width: w, height: h };
-        t.fill(f, rect);
-        let block: Block = t.panel(t.line).title_top(t.title(vec![t.bold("help")]));
+        t.fill_box(f, rect);
+        let block: Block = t.panel(t.line).title_top(t.name("help"));
         f.render_widget(block, rect);
         let buf = f.buffer_mut();
         for (y, (key, text)) in (rect.y + 1..rect.bottom().saturating_sub(1)).zip(rows) {
             if key.is_empty() {
                 put(buf, rect.x + 2, y, t.span(t.muted, text.to_string()));
             } else {
-                put(buf, rect.x + 3, y, t.bold(key));
+                put(buf, rect.x + 3, y, t.strong(t.accent, key));
                 put(buf, rect.x + 14, y, t.span(t.fg, crate::theme::truncate(text, w.saturating_sub(16) as usize)));
             }
         }
