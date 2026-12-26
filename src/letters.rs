@@ -2,7 +2,7 @@
 
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::Line;
 
 use crate::theme::{Theme, mix};
@@ -19,6 +19,8 @@ const LOGO: [&str; 6] = [
 const LOGO_EYE: u16 = 55;
 /// Largura do logo em blocos. É também a largura do conteúdo das telas.
 pub const WIDTH: u16 = 68;
+/// Quanto cada linha do logo anda do destaque para a cor das linhas.
+const FADE: f32 = 0.16;
 /// Nome para a busca e para o logo de terminal estreito.
 pub const NAME: &str = "devtator";
 
@@ -114,7 +116,9 @@ pub fn word(buf: &mut Buffer, t: &Theme, x: u16, y: u16, text: &str, on: bool) {
 
 /// O nome em letras de 3 linhas, com o olho piscando dentro do O.
 pub fn name(buf: &mut Buffer, t: &Theme, x: u16, y: u16, eye: bool) {
-    word(buf, t, x, y, NAME, true);
+    for (row, line) in (0..).zip(big(NAME)) {
+        put(buf, x, y + row, t.span(mix(t.accent, t.line, row as f32 * FADE), line));
+    }
     if eye {
         put(buf, x + big_width("devtat") + 2, y + 1, t.span(t.accent, "█"));
     }
@@ -133,7 +137,7 @@ pub fn logo(buf: &mut Buffer, t: &Theme, x: u16, y: u16, eye: bool) {
     } else {
         for (row, text) in (0..).zip(LOGO) {
             // do destaque ao cinza, de cima para baixo
-            let block = mix(t.accent, t.line, row as f32 * 0.21);
+            let block = mix(t.accent, t.line, row as f32 * FADE);
             for (col, c) in (0..).zip(text.chars()).filter(|(_, c)| *c != ' ') {
                 put(buf, x + col, y + row, t.span(if c == '█' { block } else { t.line }, c.to_string()));
             }
@@ -152,8 +156,7 @@ pub fn logo(buf: &mut Buffer, t: &Theme, x: u16, y: u16, eye: bool) {
 pub fn blank(buf: &mut Buffer, t: &Theme, rect: Rect) {
     let rect = rect.intersection(buf.area);
     for pos in rect.positions() {
-        buf[pos].reset();
-        buf[pos].set_bg(if t.bg == Color::Reset { Color::Reset } else { t.bg });
+        t.clear(&mut buf[pos]);
     }
 }
 

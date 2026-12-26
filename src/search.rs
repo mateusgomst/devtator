@@ -5,15 +5,16 @@ use std::time::SystemTime;
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use ratatui::style::{Modifier, Style};
-use ratatui::text::Line;
+use ratatui::layout::Rect;
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
 
 use crate::Action;
 use crate::config::{self, Config};
 use crate::input;
 use crate::letters::{self, put};
 use crate::talks::{self, Talk};
-use crate::theme::{Theme, mix, truncate};
+use crate::theme::{Theme, truncate};
 
 /// Colunas da branch, à direita.
 const BRANCH: u16 = 16;
@@ -365,14 +366,8 @@ impl Search {
             for (y, (i, (idx, pos))) in (list..).zip(self.filtered.iter().enumerate().skip(self.offset).take(rows)) {
                 let entry = &mut entries[*idx];
                 let is_sel = i == sel && self.talk.is_none();
-                // quanto mais longe da seleção, mais apagado
-                let far = i.abs_diff(sel).div_ceil(2).min(4);
-                let style = match is_sel {
-                    true => Style::new().fg(t.accent).add_modifier(Modifier::BOLD),
-                    false => Style::new().fg(mix(t.fg, t.muted, far.saturating_sub(1) as f32 * 0.25)),
-                };
                 if is_sel {
-                    put(buf, x.saturating_sub(2), y, t.strong(t.accent, "›"));
+                    t.choose(buf, chosen(x, y, w));
                 }
                 let mut room = w;
                 if w > BRANCH * 2 {
@@ -383,7 +378,7 @@ impl Search {
                         put(buf, x + w - BRANCH, y, t.span(color, truncate(b, BRANCH as usize)));
                     }
                 }
-                put(buf, x, y, t.path(&entry.path, pos, style, room as usize));
+                put(buf, x, y, t.path(&entry.path, pos, t.name_style(is_sel), room as usize));
             }
             let more = self.filtered.len().saturating_sub(self.offset + rows);
             if more > 0 && tall {
@@ -412,7 +407,7 @@ impl Search {
         };
         if let Some(note) = note {
             if !tall {
-                letters::blank(buf, t, ratatui::layout::Rect { x, y: bottom, width: w, height: 1 });
+                letters::blank(buf, t, Rect { x, y: bottom, width: w, height: 1 });
             }
             put(buf, x, bottom, t.span(t.warn, truncate(&note, w as usize)));
         }
@@ -427,9 +422,9 @@ impl Search {
             let on = self.talk == Some(i);
             let name = truncate(&talk.name, room as usize);
             if on {
-                put(buf, x.saturating_sub(2), y, t.strong(t.accent, "›"));
+                t.choose(buf, chosen(x, y, w));
             }
-            put(buf, x, y, if on { t.strong(t.accent, name) } else { t.span(t.fg, name) });
+            put(buf, x, y, Span::styled(name, t.name_style(on)));
             let color = if on { t.fg } else { t.muted };
             if place > 0 {
                 let dir = talk.dir.strip_prefix(&self.base).ok().filter(|d| !d.as_os_str().is_empty());
@@ -440,6 +435,11 @@ impl Search {
             put(buf, (x + w).saturating_sub(ago.width() as u16), y, ago);
         }
     }
+}
+
+/// A linha escolhida: a coluna do conteúdo, com duas de folga de cada lado.
+fn chosen(x: u16, y: u16, w: u16) -> Rect {
+    Rect { x: x.saturating_sub(2), y, width: w + 4, height: 1 }
 }
 
 #[cfg(test)]
@@ -523,7 +523,7 @@ mod tests {
                 s.draw(&mut buf, &t, &cfg, None, true);
                 if w >= 40 && query.is_empty() {
                     let text: String = buf.content.iter().map(|c| c.symbol()).collect();
-                    assert!(text.contains('›'), "seleção fora da tela em {w}x{h}");
+                    assert!(text.contains('▌'), "seleção fora da tela em {w}x{h}");
                 }
             }
             s.query = query.into();
@@ -559,7 +559,7 @@ mod tests {
         // a última já vem escolhida
         let view = draw(&mut s, 80, 30);
         assert_eq!((view[6].trim(), view[11].trim(), view[12].trim()), ("continuar", "pastas", "p0"));
-        assert!(view[7].contains("› Conversa 0") && view[7].ends_with("agora") && view[7].contains(" p0 "));
+        assert!(view[7].contains("▌ Conversa 0") && view[7].ends_with("agora") && view[7].contains(" p0 "));
         assert!(matches!(press(&mut s, KeyCode::Enter), Action::Open(dir, cmd) if dir == tmp.join("p0") && cmd == resume(0)));
         press(&mut s, KeyCode::Right);
         assert_eq!(s.cwd, tmp); // conversa não tem subpasta

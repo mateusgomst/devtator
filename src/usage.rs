@@ -28,28 +28,51 @@ const MARGIN: usize = 4;
 
 // ---- ligar ----
 
-/// O comando que abre o Claude com o uso ligado. Os outros comandos voltam como vieram, e também o do
-/// Claude se a pessoa já tiver uma status line ou um `--settings` dela.
-pub fn watch(cmd: &str, dir: &Path) -> String {
+/// O comando que abre o Claude com o uso ligado e com as cores do tema `t`. Os outros comandos voltam como
+/// vieram, e também o do Claude com um `--settings` da pessoa. Se ela já tiver uma status line, vão só as
+/// cores.
+pub fn watch(cmd: &str, dir: &Path, t: &Theme) -> String {
     let taken = ["--settings", "-p", "--print"];
     let exe = std::env::current_exe().ok().and_then(|p| p.into_os_string().into_string().ok());
     match exe {
-        Some(exe) if talks::is_claude(cmd) && !talks::has_arg(cmd, &taken) && !has_own(&talks::root(), dir) => {
-            with(cmd, &exe)
+        Some(exe) if talks::is_claude(cmd) && !talks::has_arg(cmd, &taken) => {
+            let own = Own::read(&talks::root(), dir);
+            with(cmd, &exe, !own.line, colors(own.theme.as_deref(), t.light))
         }
         _ => cmd.to_string(),
     }
 }
 
-/// Os ajustes da sessão: `exe` já vem como o shell do Claude precisa.
-fn settings(exe: &str) -> String {
-    let line = serde_json::json!({ "type": "command", "command": format!("{exe} {FLAG}"), "refreshInterval": EVERY });
-    serde_json::json!({ "statusLine": line }).to_string()
+/// O tema do Claude que combina com o do devtator. None para não mexer no dele.
+fn colors(own: Option<&str>, light: bool) -> Option<&'static str> {
+    // `auto`: ele pergunta o fundo, e quem responde é o devtator
+    Some(match (own, light) {
+        (None | Some("auto" | "dark" | "light"), _) => "auto",
+        (Some("dark-daltonized" | "light-daltonized"), true) => "light-daltonized",
+        (Some("dark-daltonized" | "light-daltonized"), false) => "dark-daltonized",
+        (Some("dark-ansi" | "light-ansi"), true) => "light-ansi",
+        (Some("dark-ansi" | "light-ansi"), false) => "dark-ansi",
+        _ => return None, // personalizado
+    })
+}
+
+/// Os ajustes da sessão. `exe` já vem como o shell do Claude precisa.
+fn settings(exe: &str, line: bool, colors: Option<&str>) -> String {
+    let mut out = serde_json::Map::new();
+    if line {
+        let command = format!("{exe} {FLAG} {}", theme::native_code());
+        let line = serde_json::json!({ "type": "command", "command": command.trim_end(), "refreshInterval": EVERY });
+        out.insert("statusLine".into(), line);
+    }
+    if let Some(colors) = colors {
+        out.insert("theme".into(), colors.into());
+    }
+    serde_json::Value::from(out).to_string()
 }
 
 #[cfg(unix)]
-fn with(cmd: &str, exe: &str) -> String {
-    let settings = settings(&quote(exe));
+fn with(cmd: &str, exe: &str, line: bool, colors: Option<&str>) -> String {
+    let settings = settings(&quote(exe), line, colors);
     // o Claude toma o lugar do sh, um processo a menos. Com `FOO=1` na frente o `exec` não funciona
     let exec = if cmd.split_whitespace().next().is_some_and(|word| word.contains('=')) { "" } else { "exec " };
     format!("{exec}{} --settings {}", cmd.trim_end(), quote(&settings))
@@ -57,15 +80,14 @@ fn with(cmd: &str, exe: &str) -> String {
 
 /// No Windows as aspas do JSON não passam inteiras por um `claude.cmd`, então ele vai num arquivo.
 #[cfg(windows)]
-fn with(cmd: &str, exe: &str) -> String {
-    with_file(cmd, exe, &config::dir().join("uso.json"))
+fn with(cmd: &str, exe: &str, line: bool, colors: Option<&str>) -> String {
+    with_file(cmd, &settings(&for_claude(exe), line, colors), &config::dir().join("uso.json"))
 }
 
 #[cfg(windows)]
-fn with_file(cmd: &str, exe: &str, file: &Path) -> String {
-    let settings = settings(&for_claude(exe));
+fn with_file(cmd: &str, settings: &str, file: &Path) -> String {
     let same = fs::read_to_string(file).is_ok_and(|text| text == settings);
-    if same || config::write(file, &settings).is_ok() {
+    if same || config::write(file, settings).is_ok() {
         format!("{} --settings \"{}\"", cmd.trim_end(), file.display())
     } else {
         cmd.to_string()
@@ -88,10 +110,28 @@ fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
-/// A pessoa já tem uma status line, dela ou do projeto? A do devtator tomaria o lugar.
-fn has_own(root: &Path, dir: &Path) -> bool {
-    let files = [root.join("settings.json"), dir.join(".claude/settings.json"), dir.join(".claude/settings.local.json")];
-    files.iter().any(|file| fs::read_to_string(file).is_ok_and(|text| text.contains("\"statusLine\"")))
+/// O que a pessoa já escolheu no Claude, para ela ou para o projeto. O `--settings` tomaria o lugar.
+#[derive(Default, PartialEq, Debug)]
+struct Own {
+    line: bool,
+    theme: Option<String>,
+}
+
+impl Own {
+    fn read(root: &Path, dir: &Path) -> Self {
+        #[derive(Deserialize)]
+        struct Theme {
+            theme: Option<String>,
+        }
+        let mut own = Self::default();
+        // o último é o que vale mais
+        for file in [root.join("settings.json"), dir.join(".claude/settings.json"), dir.join(".claude/settings.local.json")] {
+            let Ok(text) = fs::read_to_string(file) else { continue };
+            own.line |= text.contains("\"statusLine\"");
+            own.theme = serde_json::from_str::<Theme>(&text).ok().and_then(|t| t.theme).or(own.theme);
+        }
+        own
+    }
 }
 
 // ---- a linha ----
@@ -118,15 +158,22 @@ struct Used {
     resets_at: Option<f64>,
 }
 
-/// Lê os dados, escreve a linha e termina.
-pub fn print() -> io::Result<()> {
+/// Lê os dados, escreve a linha e termina. `native`: as cores do terminal, que daqui não dá para perguntar.
+pub fn print(native: &str) -> io::Result<()> {
     let mut text = Vec::new();
     io::stdin().read_to_end(&mut text)?;
     let report = serde_json::from_slice(&text).unwrap_or_default();
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64());
     let cols = std::env::var("COLUMNS").ok().and_then(|c| c.parse().ok()).unwrap_or(usize::MAX);
     let config = config::load().ok().flatten().unwrap_or_default();
-    let spans = line(&report, now, cols.saturating_sub(MARGIN), &theme::for_config(&config).0);
+    theme::set_native_code(native);
+    let mut t = theme::for_config(&config).0;
+    if t.paints {
+        // a sessão troca as cores básicas pelas do tema, então a linha acompanha até quando ele muda
+        (t.fg, t.usage_low) = (Color::Reset, Color::Indexed(2));
+        (t.usage_high, t.usage_full) = (Color::Indexed(3), Color::Indexed(1));
+    }
+    let spans = line(&report, now, cols.saturating_sub(MARGIN), &t);
     writeln!(io::stdout(), "{}", ansi(&spans))
 }
 
@@ -219,6 +266,7 @@ fn ansi(spans: &[Span]) -> String {
         let bold = if span.style.add_modifier.contains(Modifier::BOLD) { ";1" } else { "" };
         match span.style.fg {
             Some(Color::Rgb(r, g, b)) => out += &format!("\x1b[0{bold};38;2;{r};{g};{b}m"),
+            Some(Color::Indexed(i @ 0..8)) => out += &format!("\x1b[0{bold};3{i}m"),
             _ => out += &format!("\x1b[0{bold}m"),
         }
         out += &span.content;
@@ -233,7 +281,7 @@ mod tests {
     const NOW: f64 = 1_797_967_200.0;
 
     fn text(json: &str, cols: usize) -> String {
-        let t = theme::load(theme::DEFAULT).0;
+        let t = theme::for_config(&config::Config::default()).0;
         line(&serde_json::from_str(json).unwrap(), NOW, cols, &t).iter().map(|s| s.content.as_ref()).collect()
     }
 
@@ -288,11 +336,12 @@ mod tests {
 
     #[test]
     fn a_cor_avisa() {
-        let t = theme::load(theme::DEFAULT).0;
+        let t = theme::for_config(&config::Config::default()).0;
         let spans = line(&serde_json::from_str(&report(74.9, 75.0, 90.0)).unwrap(), NOW, 100, &t);
         let numbers: Vec<_> = spans.iter().filter(|s| s.content.ends_with('%')).map(|s| s.style.fg.unwrap()).collect();
         assert_eq!(numbers, [t.usage_low, t.usage_high, t.usage_full]);
-        assert_eq!(ansi(&[Span::raw("a"), t.strong(Color::Rgb(1, 2, 3), "b")]), "\x1b[0ma\x1b[0;1;38;2;1;2;3mb\x1b[0m");
+        assert_eq!(ansi(&[Span::raw("a"), t.strong(Color::Rgb(1, 2, 3), "b"), t.span(Color::Indexed(2), "c")]),
+            "\x1b[0ma\x1b[0;1;38;2;1;2;3mb\x1b[0;32mc\x1b[0m");
     }
 
     #[test]
@@ -307,14 +356,26 @@ mod tests {
     fn liga_so_no_claude() {
         let dir = std::env::temp_dir().join(format!("devtator-uso-{}", std::process::id()));
         fs::create_dir_all(dir.join(".claude")).unwrap();
+        let t = theme::for_config(&config::Config::default()).0;
         for cmd in ["codex --yolo", "kiro-cli chat", "cat", "claude --settings x.json", "claude --settings={}", "claude -p oi", "claude | tee log"] {
-            assert_eq!(watch(cmd, &dir), cmd);
+            assert_eq!(watch(cmd, &dir, &t), cmd);
         }
         // quem já tem a sua fica com ela
-        assert!(!has_own(&dir, &dir));
+        assert_eq!(Own::read(&dir, &dir), Own::default());
+        fs::write(dir.join("settings.json"), r#"{"theme":"dark-daltonized"}"#).unwrap();
         fs::write(dir.join(".claude/settings.local.json"), r#"{"statusLine":{"type":"command"}}"#).unwrap();
-        assert!(has_own(&dir.join("nada"), &dir));
+        assert_eq!(Own::read(&dir.join("nada"), &dir), Own { line: true, theme: None });
+        assert_eq!(Own::read(&dir, &dir), Own { line: true, theme: Some("dark-daltonized".into()) });
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn o_claude_fica_na_luz_do_tema() {
+        assert_eq!(settings("d", false, colors(Some("dark"), true)), r#"{"theme":"auto"}"#);
+        assert_eq!(settings("d", false, colors(Some("custom:meu"), true)), "{}");
+        assert_eq!((colors(None, true), colors(Some("auto"), false)), (Some("auto"), Some("auto")));
+        assert_eq!(colors(Some("dark-daltonized"), true), Some("light-daltonized"));
+        assert_eq!(colors(Some("light-ansi"), false), Some("dark-ansi"));
     }
 
     /// O que o sh entende é o que o Claude tem que receber, mesmo com aspas e espaços no caminho.
@@ -322,14 +383,15 @@ mod tests {
     #[test]
     fn o_claude_recebe_os_ajustes() {
         let exe = "/tmp/pasta d'água/devtator";
-        let cmd = with("claude --model=opus ", exe);
+        let cmd = with("claude --model=opus ", exe, true, Some("auto"));
         assert!(cmd.starts_with("exec claude --model=opus --settings '{"));
-        assert!(with("FOO=1 claude", exe).starts_with("FOO=1 claude --settings '"));
+        assert!(with("FOO=1 claude", exe, true, None).starts_with("FOO=1 claude --settings '"));
         let args = cmd.strip_prefix("exec claude").unwrap();
         let out = std::process::Command::new("sh").arg("-c").arg(format!("printf '%s\\n' {args}")).output().unwrap();
         let out = String::from_utf8(out.stdout).unwrap();
         let json: serde_json::Value = serde_json::from_str(out.lines().last().unwrap()).unwrap();
         assert_eq!(json["statusLine"]["command"], r"'/tmp/pasta d'\''água/devtator' --uso");
+        assert_eq!(json["theme"], "auto");
     }
 
     #[cfg(windows)]
@@ -340,7 +402,7 @@ mod tests {
         let (file, exe) = (dir.join("uso.json"), dir.join("com espaço/devtator.exe"));
         fs::write(&exe, "").unwrap();
         let run = |exe: &str| {
-            let cmd = with_file("claude --model=opus ", exe, &file);
+            let cmd = with_file("claude --model=opus ", &settings(&for_claude(exe), true, None), &file);
             assert_eq!(cmd, format!("claude --model=opus --settings \"{}\"", file.display()));
             let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
             json["statusLine"]["command"].as_str().unwrap().to_string()

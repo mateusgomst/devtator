@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Color;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthChar;
 
@@ -24,7 +24,7 @@ use crate::letters::{put, row_mut};
 use crate::syntax::{Run, State, Syntax, TOKENS};
 use crate::sys;
 use crate::term::in_word;
-use crate::theme::{Theme, mix};
+use crate::theme::{EXACT, Theme, mix};
 use crate::words::{Compare, Exact};
 
 /// Teto do que é lido de um arquivo, para um arquivo gigante não encher a memória.
@@ -588,7 +588,7 @@ impl<'a> Ink<'a> {
         // na ordem de `Token`
         let code =
             [t.fg, t.keyword, t.control, t.function, t.string, t.number, t.comment, t.kind, t.variable, t.muted];
-        Self { t, look, code, strong: code.map(|c| mix(c, t.fg, 0.45)), hatch: mix(t.paper, t.line, 0.35) }
+        Self { t, look, code, strong: code.map(|c| mix(c, t.fg, EXACT)), hatch: mix(t.paper, t.line, 0.5) }
     }
 }
 
@@ -803,7 +803,7 @@ impl Page {
         }
         let row = &self.doc.rows[row as usize];
         let (sign, color, back, strong) = match row.kind {
-            Kind::Same => (" ", t.line, t.bg, t.bg),
+            Kind::Same => (" ", t.faint, t.bg, t.bg),
             Kind::Added => ("+", t.added, t.added_line, t.added_text),
             Kind::Removed => ("-", t.removed, t.removed_line, t.removed_text),
         };
@@ -819,7 +819,7 @@ impl Page {
         while num > 0 && x > area.x {
             x -= 1;
             let digit = (b'0' + (num % 10) as u8) as char;
-            buf[(x, area.y)].set_char(digit).set_fg(if row.kind == Kind::Same { t.line } else { t.muted });
+            buf[(x, area.y)].set_char(digit).set_fg(if row.kind == Kind::Same { t.faint } else { t.muted });
             num /= 10;
         }
         if !self.side {
@@ -1231,8 +1231,7 @@ impl Diff {
     pub fn draw(&mut self, buf: &mut Buffer, t: &Theme, look: Look, area: Rect, hover: bool) {
         for y in area.y..area.bottom() {
             for cell in row_mut(buf, area.x, y, area.width) {
-                cell.reset();
-                (cell.fg, cell.bg) = (t.fg, t.bg);
+                t.clear(cell);
             }
         }
         // margem de uma coluna dos dois lados
@@ -1245,7 +1244,7 @@ impl Diff {
             // antes da primeira leitura ele ainda pode mudar
             let path = Line::from(vec![
                 t.span(if hover { t.accent } else { t.muted }, short(&config::display(&self.dir), w - 2)),
-                t.span(if hover { t.accent } else { t.line }, " ▾"),
+                t.span(if hover { t.accent } else { t.faint }, " ▾"),
             ]);
             self.areas.path = Rect { x, y: area.y, width: path.width() as u16, height: 1 };
             put(buf, x, area.y, path);
@@ -1320,11 +1319,11 @@ impl Diff {
                 None => Line::from(t.span(t.muted, if file.new { "novo" } else { "binário" })),
             };
             let name = short(&file.name, w.saturating_sub(info.width() + 2));
-            put(buf, x, y, if on { t.strong(t.accent, name) } else { t.span(t.fg, name) });
-            right(buf, y, info);
             if on {
-                buf.set_style(Rect { y, height: 1, ..list }, Style::new().bg(t.select));
+                t.choose(buf, Rect { y, height: 1, ..list });
             }
+            put(buf, x, y, Span::styled(name, t.name_style(on)));
+            right(buf, y, info);
         }
     }
 

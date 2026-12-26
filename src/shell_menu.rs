@@ -101,7 +101,7 @@ impl ShellMenu {
 
     pub fn draw(&self, f: &mut Frame, t: &Theme) {
         let rect = self.rect(f.area());
-        t.fill(f, rect);
+        t.fill_box(f, rect);
         f.render_widget(t.panel(t.line), rect);
         let buf = f.buffer_mut();
         for (i, y) in (rect.y + 1..rect.bottom().saturating_sub(1)).enumerate() {
@@ -116,7 +116,7 @@ impl ShellMenu {
                 Item::Close => "× fechar",
             };
             let text = match self.on[i] {
-                false => t.span(t.line, name),
+                false => t.span(t.faint, name),
                 true if ITEMS[i] == Item::Close && self.asked => t.strong(t.error, name),
                 true => t.span(t.fg, name),
             };

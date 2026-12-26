@@ -19,7 +19,7 @@ Saber, sem sair da conversa, quanto do contexto e dos limites do plano já foi e
 - **contexto**: o quanto a conversa já encheu, até o ponto em que o Claude compacta.
 - **5h**: quanto do limite de 5 horas já foi, quanto falta para zerar (`2h40`, `35min`) e a hora.
 - **7d**: quanto do limite da semana já foi, e a data e a hora em que zera.
-- A porcentagem é verde, amarela a partir de 75% e vermelha a partir de 90%, em negrito. As cores estão em cada tema: `usage_low`, `usage_high` e `usage_full`.
+- A porcentagem é verde, amarela a partir de 75% e vermelha a partir de 90%, em negrito. São as do tema, e mudam junto com ele.
 - As horas são as do fuso do computador.
 - Sem espaço, nesta ordem: sai o tempo que falta; ficam só os horários (`16:00` e `23/12 11:00`); o contexto sai.
 - Tudo em cinza sumia embaixo da caixa, e barras ocupavam espaço demais.

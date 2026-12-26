@@ -1,3 +1,4 @@
+mod ask;
 mod clipboard;
 mod config;
 mod diff;
@@ -28,7 +29,7 @@ use std::time::Duration;
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{
-    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
 };
 
 use config::Config;
@@ -49,7 +50,7 @@ const MOUSE_ALL: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h";
 /// metade, mouse, foco, colagem, teclado e cursor. É para quando o devtator quebra e não dá tempo de
 /// desfazer cada coisa. Desligar o que já está desligado não faz nada.
 const RESET: &str = "\x1b[?2026l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?1l\x1b[?12l\x1b[?1004l\x1b[?2004l\x1b[?2031l\
-                     \x1b[=0u\x1b[<16u\x1b[>4m\x1b>\x1b[0 q\x1b[0m\x1b[?25h";
+                     \x1b[=0u\x1b[<16u\x1b[>4m\x1b>\x1b[0 q\x1b]112\x07\x1b[0m\x1b[?25h";
 
 /// O que uma tela pede ao loop principal depois de uma tecla.
 pub enum Action {
@@ -100,6 +101,7 @@ impl App {
     fn save(&mut self, cfg: Config) -> Result<(), String> {
         config::save(&cfg).map_err(|e| format!("não consegui salvar {}: {e}", config::path().display()))?;
         (self.theme, self.warnings) = theme::for_config(&cfg);
+        send(&self.theme.cursor());
         self.config = cfg;
         Ok(())
     }
@@ -162,11 +164,10 @@ impl App {
                 sys::keyboard(if mouse == MOUSE_OFF { sys::Keyboard::Keys } else { sys::Keyboard::Mouse });
             }
             self.draw(terminal, eye)?;
-            if !event::poll(BLINK)? {
+            let Some(event) = ask::event(BLINK)? else {
                 eye = !eye;
                 continue;
-            }
-            let event = sys::read_event()?;
+            };
             eye = true;
             if let Event::Resize(..) = event {
                 // tela limpa mesmo que o tamanho seja igual: ir e voltar depressa apaga o que estava
@@ -239,13 +240,14 @@ fn real_main() -> io::Result<ExitCode> {
         println!("devtator {}", env!("CARGO_PKG_VERSION"));
         return Ok(ExitCode::SUCCESS);
     }
-    if has(usage::FLAG) {
-        return usage::print().map(|()| ExitCode::SUCCESS);
+    if let Some(at) = args.iter().position(|a| a == usage::FLAG) {
+        return usage::print(args.get(at + 1).map_or("", String::as_str)).map(|()| ExitCode::SUCCESS);
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("devtator precisa rodar num terminal"));
     }
     sys::prepare()?;
+    ask::ready();
 
     // --config: config com erro não impede abrir as opções (e ser regravada)
     let saved = if has("--config") { config::load().ok().flatten() } else { config::load()? };
@@ -282,10 +284,12 @@ fn open(app: &mut App) -> io::Result<ExitCode> {
             std::process::exit(101);
         }
     }));
+    send(&app.theme.cursor());
     let chosen = app.run(&mut terminal);
     sys::mute_if_closed();
     sys::wait_release();
     send(MOUSE_OFF);
+    send(theme::CURSOR_BACK);
     ratatui::restore();
     match chosen? {
         Some((dir, cmd)) => session::run(app, &dir, &cmd).map(ExitCode::from),

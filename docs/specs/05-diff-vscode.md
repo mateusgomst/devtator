@@ -34,7 +34,7 @@ Embaixo da lista de opções aparece uma amostra de duas linhas, desenhada pelo 
 
 - Go, PHP, Rust, YAML, Python, Dart, JSON, TypeScript e JavaScript, CSS e SCSS, HTML e Vue. Outros tipos aparecem só com o verde e o vermelho.
 - O leitor é próprio e simples. A biblioteca `syntect` foi medida: 179 MB de RAM e até 0,5 s num arquivo de 535 linhas.
-- As cores e os fundos ficam nos temas. Tema seu sem essas cores usa as do `devtator`, ou as do `devtator-claro` se o fundo dele for claro.
+- As cores e os fundos ficam nos temas. Desde a v27 o devtator calcula elas a partir das 10 cores do tema. Ver `14-temas.md`.
 
 ## Desempenho
 

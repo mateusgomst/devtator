@@ -18,7 +18,7 @@ Com várias janelas do devtator abertas, saber de relance qual é qual, sem ler.
 
 ## Cor do projeto
 
-- Cada tema tem 8 cores, de `project_1` a `project_8`.
+- Cada tema tem 8 cores, de `project_1` a `project_8`, calculadas a partir das dele. Ver `14-temas.md`.
 - Na primeira vez, o projeto ganha a cor menos usada. Depois é sempre a mesma, em qualquer janela.
 - Clicar na etiqueta passa para a próxima cor.
 - Ficam em `~/.config/devtator/cores.toml`, uma linha por pasta. Dá para editar à mão. Se o arquivo tiver erro, o devtator não mexe nele. Pasta que não existe mais sai na próxima gravação.

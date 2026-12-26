@@ -89,6 +89,7 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 - **Mostra quanto você já usou.** O contexto da conversa e os limites do plano do Claude Code, com o tempo que falta para zerar.
 - **Tem um terminal junto.** O seu shell, já na pasta do projeto, sem sair da conversa. Divida quando precisar de mais de um.
 - **Diz onde você está.** Cada projeto tem uma cor, a mesma em qualquer janela.
+- **Veste a tela inteira.** O tema vale para a busca, o diff, o terminal e a IA. Escuro ou claro, sempre legível.
 - **É leve.** Um binário só, de menos de 2 MB, feito em Rust.
 
 ## Telas
@@ -100,6 +101,10 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 | Primeira vez: duas perguntas e está pronto | Menu |
 |---|---|
 | ![Primeira vez: onde ficam os projetos e com o que abrir](docs/img/primeira-vez.png) | ![Menu com options, help e quit](docs/img/menu.png) |
+
+| Tema claro, aqui o `brasa` |
+|---|
+| ![A sessão no tema brasa, na versão clara](docs/img/claro.png) |
 
 ## Teclas
 
@@ -144,7 +149,7 @@ Tudo muda em `F2` → `options` e é salvo na hora em `~/.config/devtator/config
 
 - **Permissão:** a IA pede permissão antes de agir. Em `options` você pode abrir sem pedir, por sua conta: assim ela muda arquivos e roda comandos sozinha.
 - **Outro harness:** escreva o seu em `comando`. Se o caminho do programa tiver espaços, ponha entre aspas.
-- **Temas:** são 7, entre claros e escuros. Para criar o seu, copie um de [`themes/`](themes) para `~/.config/devtator/themes/` e mude as cores.
+- **Temas:** são 6, cada um com versão escura e clara. A `luz` automática segue o fundo do seu terminal. O tema `terminal` usa as cores dele, inclusive com fundo transparente. Para criar o seu, copie um de [`themes/`](themes) para `~/.config/devtator/themes/` e mude as 10 cores.
 
 ## Compilar do código
 
