@@ -75,11 +75,15 @@ Achou um problema ou tem uma ideia? [Abra uma issue](https://github.com/mateusgo
 
 ## Contribuidores
 
-<!-- Pessoa nova: mais uma linha igual, com o usuário do GitHub e o nome. Até 6 por <p>. -->
-<p>
-  <a href="https://github.com/mateusgomst"><img src="https://github.com/mateusgomst.png?size=64" width="28" height="28" align="center" alt="">&nbsp;Mateus Gomes</a>&emsp;
-  <a href="https://github.com/Ron1cBR"><img src="https://github.com/Ron1cBR.png?size=64" width="28" height="28" align="center" alt="">&nbsp;Ronaldo</a>&emsp;
+<p align="center">O devtator fica melhor com a ajuda destas pessoas. Obrigado!</p>
+
+<!-- contribuidores: gerado por scripts/contribuidores.sh -->
+<p align="center">
+  <a href="https://github.com/mateusgomst"><img src="docs/img/pessoas/mateusgomst.svg" width="132" alt="Mateus Gomes"></a>
+  <a href="https://github.com/Ron1cBR"><img src="docs/img/pessoas/Ron1cBR.svg" width="132" alt="Ronaldo"></a>
+  <a href="docs/guia.md#contribuir"><img src="docs/img/pessoas/_voce.svg" width="132" alt="Você? Veja como contribuir"></a>
 </p>
+<!-- fim -->
 
 ## Licença
 

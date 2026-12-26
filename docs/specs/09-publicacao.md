@@ -31,7 +31,7 @@ Quem instala não conhece o devtator, então o harness abre pedindo permissão. 
 
 ## README e guia
 
-O README é a vitrine: o que é, como instalar, os recursos e as teclas principais. O resto fica em [`docs/guia.md`](../guia.md): problemas na instalação, desinstalar, todas as teclas, opções e como contribuir. Quem contribui entra em "Contribuidores", só com a foto e o nome.
+O README é a vitrine: o que é, como instalar, os recursos e as teclas principais. O resto fica em [`docs/guia.md`](../guia.md): problemas na instalação, desinstalar, todas as teclas, opções e como contribuir. Quem contribui ganha um cartão em "Contribuidores", com a foto e o nome: `scripts/contribuidores.sh <usuário>`.
 
 `scripts/telas.sh` gera `docs/img/*.png` a partir da prévia, com o Firefox e a versão do `Cargo.toml`. Rode ao mudar a versão. São telas de exemplo, sem projeto real.
 

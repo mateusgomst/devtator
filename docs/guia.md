@@ -100,5 +100,6 @@ cargo run --release
 
 1. Combine a ideia numa [issue](https://github.com/mateusgomst/devtator/issues). Funcionalidade nova começa por uma spec curta em [`docs/specs/`](specs).
 2. Rode `cargo test` antes de abrir o pull request. O GitHub repete os testes no Linux e no Windows.
+3. Ponha o seu cartão no README com `scripts/contribuidores.sh <seu usuário do GitHub>`. Ele precisa do [`gh`](https://cli.github.com) conectado. Se preferir, a gente põe.
 
 A visão do projeto está em [`visao.md`](visao.md) e as telas em [`ui.md`](ui.md).
