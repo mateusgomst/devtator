@@ -17,7 +17,7 @@ Ler o diff como no VS Code: código colorido, o pedaço exato que mudou em desta
 | destaque | linha e trecho, ou só a linha | linha e trecho |
 | cores do código | ligadas ou desligadas | ligadas |
 
-Embaixo da lista de opções aparece uma amostra de duas linhas, desenhada pelo mesmo código do diff.
+Ao lado das opções aparece um arquivo de exemplo, desenhado pelo mesmo código do diff. Ver `15-tela-de-opcoes.md`.
 
 ## Lateral
 

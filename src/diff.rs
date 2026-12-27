@@ -894,15 +894,41 @@ impl Page {
     }
 }
 
-/// Duas linhas de exemplo, para as opções mostrarem como vai ficar.
-pub fn sample(buf: &mut Buffer, t: &Theme, look: Look, area: Rect) {
-    let mut doc = parse("@@ -1 +1 @@\n-return peso * 1.2\n+return peso * faixa\n".into());
-    doc.name = "exemplo.ts".into();
-    doc.study();
-    let page = Page::new(doc, look.side);
-    let area = Rect { height: area.height.min(page.len() as u16), ..area };
-    page.draw(buf, &Ink::new(t, look), 0, area, None);
+/// Um arquivo de exemplo, para as opções mostrarem como o diff vai ficar.
+pub struct Sample {
+    line: Page,
+    side: Page,
 }
+
+impl Sample {
+    pub const NAME: &str = "frete.ts";
+
+    pub fn new() -> Self {
+        let page = |side| {
+            let mut doc = parse(SAMPLE.into());
+            doc.name = Self::NAME.into();
+            doc.study();
+            Page::new(doc, side)
+        };
+        Self { line: page(false), side: page(true) }
+    }
+
+    /// `side`: pode ficar lado a lado, se a opção pedir.
+    pub fn draw(&self, buf: &mut Buffer, t: &Theme, cfg: &Config, side: bool, area: Rect) {
+        let look = Look::new(cfg);
+        let page = if side && look.side { &self.side } else { &self.line };
+        page.draw(buf, &Ink::new(t, look), 0, area, None);
+    }
+}
+
+const SAMPLE: &str = "\
+@@ -1,4 +1,4 @@
+ // Preço do envio
+ function frete(peso) {
+-  return peso * 1.2
++  return peso * taxa
+ }
+";
 
 // ---- o painel ----
 

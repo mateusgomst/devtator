@@ -1,4 +1,4 @@
-# Spec 15: Gerente de sessões
+# Spec 16: Gerente de sessões
 
 Status: implementada em 26/12/2026
 

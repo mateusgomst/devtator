@@ -1250,6 +1250,9 @@ impl Session<'_> {
         }
         out.draw(|f| {
             let t = &self.app.theme;
+            if let Some(open) = self.menu.as_ref().filter(|m| m.menu.covers()) {
+                return open.menu.draw(f, t, "", open.eye);
+            }
             let buf = f.buffer_mut();
             if t.paints {
                 for cell in &mut buf.content {
@@ -1454,7 +1457,7 @@ impl Session<'_> {
     /// O que acontece com a passagem do tempo.
     fn tick(&mut self) {
         let now = Instant::now();
-        if let Some(open) = &mut self.menu {
+        if let Some(open) = self.menu.as_mut().filter(|m| !m.menu.covers()) {
             if now >= open.blink + BLINK {
                 (open.eye, open.blink, self.dirty) = (!open.eye, now, true);
             }
@@ -1500,7 +1503,7 @@ impl Session<'_> {
             self.draw_at(),
             resize,
             self.room.info_at,
-            self.menu.as_ref().map(|m| m.blink + BLINK),
+            self.menu.as_ref().filter(|m| !m.menu.covers()).map(|m| m.blink + BLINK),
             self.room.diff.as_ref().and_then(Diff::next),
             self.bring.as_ref().map(|bring| bring.next),
             ending.then(|| Instant::now() + Duration::from_millis(200)),
@@ -2013,9 +2016,10 @@ impl Session<'_> {
             let Some(open) = &mut self.menu else { break };
             let answer = match event {
                 Event::Key(key) if key.kind == KeyEventKind::Press => open.menu.key(key, &self.app.config),
-                // o botão do header também fecha
+                // o botão do header também fecha, se ele está à vista
                 Event::Mouse(ev)
                     if ev.row == 0
+                        && !open.menu.covers()
                         && ev.kind == MouseEventKind::Down(MouseButton::Left)
                         && (menu_button.3..menu_button.3 + menu_button.4).contains(&ev.column) =>
                 {

@@ -8,6 +8,7 @@ mod input;
 mod letters;
 mod manager;
 mod menu;
+mod mini;
 mod options;
 mod panel;
 mod panes;
@@ -138,6 +139,9 @@ impl App {
         let (t, menu) = (&self.theme, &self.menu);
         terminal.draw(|f| {
             let area = f.area();
+            if let Some(menu) = menu.as_ref().filter(|m| m.covers()) {
+                return menu.draw(f, t, "", eye);
+            }
             t.fill(f, area);
             let buf = f.buffer_mut();
             let behind = menu.is_some();
@@ -173,6 +177,8 @@ impl App {
                 sys::keyboard(if mouse == MOUSE_OFF { sys::Keyboard::Keys } else { sys::Keyboard::Mouse });
             }
             self.draw(terminal, eye)?;
+            // também nas opções, onde nada pisca: sem o SIGHUP, é ao desenhar que se percebe que o
+            // terminal fechou
             let Some(event) = ask::event(BLINK)? else {
                 eye = !eye;
                 if let Screen::Search(search) = &mut self.screen {

@@ -104,6 +104,8 @@ Ele usa o seu plano do Claude quando algo acontece nas sessões e, se alguma est
 
 Tudo muda em `F2` → `options` e é salvo na hora em `~/.config/devtator/config.toml`, um arquivo comentado que você também pode editar à mão. No Windows, escreva os caminhos com `/` (`C:/Users/voce`) e salve em UTF-8.
 
+`Tab` pula de seção, `/` procura uma opção e `r` volta ela ao padrão. A miniatura ao lado mostra como fica.
+
 - **Pastas ocultas:** não aparecem na lista nem na busca. Se precisar delas, ligue em `options`.
 - **Permissão:** a IA pede permissão antes de agir. Em `options` você pode abrir sem pedir, por sua conta: assim ela muda arquivos e roda comandos sozinha.
 - **Gerente:** o modelo dele (`opus`), se ele pede o seu ok a cada mensagem e outras pastas de configuração do Claude, para quem usa mais de uma conta. Se as suas sessões abrem sem pedir permissão, deixe o gerente igual: entre uma que pede e outra que não pede, o Claude segura a mensagem até você aprovar.
