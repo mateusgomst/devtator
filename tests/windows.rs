@@ -407,7 +407,11 @@ fn esc_volta_com_o_teclado_novo() {
     dev.press(ENTER);
     dev.until("options", |text| text.contains("aparência"));
     dev.esc();
-    dev.until("o menu", |text| !text.contains("aparência") && text.contains("esc continuar"));
+    // sai do menu inteiro, sem passar por ele
+    dev.until("a sessão", |text| !text.contains("aparência") && text.contains("terminal F4"));
+    assert!(!dev.text().contains("esc continuar"), "{}", dev.text());
+    dev.press(F2);
+    dev.until("o menu", |text| text.contains("esc continuar"));
     dev.esc();
     dev.until("a sessão", |text| !text.contains("esc continuar"));
     assert_eq!(dev.new_keys(), 1, "o harness ficou sem o protocolo");
