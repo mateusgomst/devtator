@@ -31,7 +31,7 @@
 ## Em resumo
 
 - **Abra qualquer projeto em segundos:** digite `dev`, parte do nome e `Enter`.
-- **Veja o que a IA mudou:** o git diff fica ao lado da conversa, com o trecho exato em destaque.
+- **Analise o que a IA mudou:** o git diff fica ao lado da conversa, com o trecho exato em destaque.
 - **Trabalhe em vários projetos na mesma janela:** cada aba tem a sua IA, os seus terminais e o seu diff.
 - **Saiba qual sessão espera por você:** o gerente acompanha todas as conversas do Claude Code e leva recados entre elas.
 - **Sem peso:** um binário de menos de 3 MB, que abre em milissegundos e usa cerca de 7 MB de memória com 5 abas, fora a IA.
@@ -40,7 +40,7 @@ Funciona com o **Claude Code**, o **Codex**, o **Kiro** ou [qualquer outro coman
 
 ## Por que existe
 
-Eu passo o dia no Claude Code, trocando de projeto, e só queria fazer isso rápido. O que testei vinha com telas e recursos demais. Então fiz o devtator só com o que uso todo dia: abrir o projeto, ver o que a IA mudou e seguir trabalhando.
+Eu passo o dia no Claude Code, trocando de projeto, e só queria fazer isso rápido. O que testei vinha com telas e recursos demais. Então fiz o devtator só com o que uso todo dia: abrir o projeto, analisar o que a IA mudou e seguir trabalhando.
 
 ## Instalar
 
@@ -164,6 +164,8 @@ Achou um problema ou tem uma ideia? [Abra uma issue](https://github.com/mateusgo
   <a href="https://github.com/mateusgomst"><img src="docs/img/pessoas/mateusgomst.svg" width="132" alt="Mateus Gomes"></a>
   <a href="https://github.com/Ron1cBR"><img src="docs/img/pessoas/Ron1cBR.svg" width="132" alt="Ronaldo"></a>
   <a href="https://github.com/victornoleto"><img src="docs/img/pessoas/victornoleto.svg" width="132" alt="Victor Hugo Noleto Camargo"></a>
+  <a href="https://github.com/huguerra1"><img src="docs/img/pessoas/huguerra1.svg" width="132" alt="Hugo Fonseca Mourão"></a>
+  <a href="https://github.com/HENQ42"><img src="docs/img/pessoas/HENQ42.svg" width="132" alt="Henrique Macedo"></a>
   <a href="docs/guia.md#contribuir"><img src="docs/img/pessoas/_voce.svg" width="132" alt="Você? Veja como contribuir"></a>
 </p>
 <!-- fim -->
