@@ -248,6 +248,7 @@ fn main() -> ExitCode {
     match real_main() {
         Ok(code) => code,
         Err(e) => {
+            sys::mute_if_closed();
             eprintln!("devtator: {e}");
             ExitCode::FAILURE
         }
@@ -295,7 +296,7 @@ fn send(sequence: &str) {
 }
 
 fn open(app: &mut App) -> io::Result<ExitCode> {
-    let mut terminal = ratatui::init();
+    let mut terminal = ratatui::try_init()?; // o `init` quebra se o terminal fechou enquanto o devtator abria
     // se algo quebrar, o terminal volta para o shell como estava. Nas outras threads não: a sessão continua
     let restore = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

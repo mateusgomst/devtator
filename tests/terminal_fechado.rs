@@ -105,11 +105,25 @@ fn open(name: &str, keys: &[&[u8]], sighup: bool) -> (File, Child, PathBuf) {
 }
 
 fn start(tmp: &Path, keys: &[&[u8]], sighup: bool) -> (File, Child) {
+    let (mut tty, mut child) = spawn(tmp, sighup);
+    settle(&mut tty);
+    for key in keys {
+        tty.write_all(key).unwrap();
+        if *key != HALF_KEY {
+            settle(&mut tty);
+        }
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(child.try_wait().unwrap().is_none(), "{}: saiu antes da hora", tmp.display());
+    (tty, child)
+}
+
+fn spawn(tmp: &Path, sighup: bool) -> (File, Child) {
     let opening = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
     let (mut master, mut slave) = (0, 0);
     let size = libc::winsize { ws_row: 40, ws_col: 140, ws_xpixel: 0, ws_ypixel: 0 };
     // SAFETY: os ponteiros são de variáveis locais e os fds devolvidos são só nossos.
-    let (mut tty, slave) = unsafe {
+    let (tty, slave) = unsafe {
         assert_eq!(libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &size), 0);
         libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
         (File::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
@@ -132,25 +146,22 @@ fn start(tmp: &Path, keys: &[&[u8]], sighup: bool) -> (File, Child) {
             Ok(())
         });
     }
-    let mut child = command.spawn().unwrap();
+    let child = command.spawn().unwrap();
     drop(opening);
     drop(command); // solta a nossa ponta do terminal
-    settle(&mut tty);
-    for key in keys {
-        tty.write_all(key).unwrap();
-        if *key != HALF_KEY {
-            settle(&mut tty);
-        }
-    }
-    std::thread::sleep(Duration::from_millis(50));
-    assert!(child.try_wait().unwrap().is_none(), "{}: saiu antes da hora", tmp.display());
     (tty, child)
 }
 
 /// Fecha o terminal e confere que o devtator encerrou.
 fn closes(name: &str, keys: &[&[u8]], sighup: bool) {
-    let (tty, mut child, tmp) = open(name, keys, sighup);
+    let (tty, child, tmp) = open(name, keys, sighup);
     drop(tty);
+    ends(name, child);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// O devtator sai sozinho e sem quebrar.
+fn ends(name: &str, mut child: Child) {
     let start = Instant::now();
     while child.try_wait().unwrap().is_none() {
         if start.elapsed() > Duration::from_secs(5) {
@@ -162,7 +173,6 @@ fn closes(name: &str, keys: &[&[u8]], sighup: bool) {
     }
     // 6 é o abort: ele quebrou em vez de sair, e o sistema grava um relatório de falha
     assert_ne!(child.wait().unwrap().signal(), Some(libc::SIGABRT), "{name}: quebrou ao sair");
-    fs::remove_dir_all(&tmp).unwrap();
 }
 
 /// Tempo de processador gasto até agora, em centésimos de segundo.
@@ -207,6 +217,19 @@ fn divisao_segurada_nao_gasta_processador() {
         let all: Vec<_> = cases.iter().map(|(name, keys)| s.spawn(|| run(name, keys))).collect();
         assert_eq!(all.into_iter().filter_map(|t| t.join().err()).count(), 0, "gastaram processador");
     });
+}
+
+/// O terminal fecha com o devtator ainda abrindo, em vários momentos.
+#[test]
+fn enquanto_abre() {
+    let tmp = prepare("abrindo", "cat");
+    for ms in (0..160).step_by(8) {
+        let (tty, child) = spawn(&tmp, false);
+        std::thread::sleep(Duration::from_millis(ms));
+        drop(tty);
+        ends(&format!("aos {ms} ms"), child);
+    }
+    fs::remove_dir_all(&tmp).unwrap();
 }
 
 #[test]
