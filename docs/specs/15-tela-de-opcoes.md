@@ -44,9 +44,9 @@ São as opções de hoje, menos `cantos` (`rounded_corners`): sem a caixa de opt
 | `←` `→` | Muda o valor. `Enter` também, ou edita quando é texto |
 | `/` | Procura uma opção pelo nome, pelo valor ou pela ajuda, sem ligar para acento |
 | `r` | Volta a opção ao padrão |
-| `Esc` ou `F2` | Volta ao menu. Editando ou procurando, cancela antes |
+| `Esc` ou `F2` | Sai das opções e do menu. Editando ou procurando, cancela antes |
 
-- **Mouse:** clicar na seção abre, no valor muda (no `‹` volta), no ponto troca o tema, na miniatura leva às opções daquela parte e no `‹` de cima volta ao menu.
+- **Mouse:** clicar na seção abre, no valor muda (no `‹` volta), no ponto troca o tema, na miniatura leva às opções daquela parte e no `‹` de cima sai.
 - Continua salvando na hora, abrindo pelo menu e pelo `devtator --config`, na busca e dentro do harness.
 
 ### Pouco espaço

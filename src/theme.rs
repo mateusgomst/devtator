@@ -194,7 +194,7 @@ impl Theme {
                 mix(b.red, b.purple, 0.5),
                 mix(b.fg, bg, 0.3),
             ]
-            .map(|c| reach(c, &[bg], READABLE)),
+            .map(|c| reach(c, &[bg, select], READABLE)),
             ansi: [
                 muted, red, green, yellow, blue, purple, cyan, fg,
                 muted, bright(red), bright(green), bright(yellow), bright(blue), bright(purple), bright(cyan), strong,
@@ -965,6 +965,7 @@ mod tests {
             check("trecho", &code.map(|c| mix(c, t.fg, EXACT)), &[t.added_text, t.removed_text], READABLE);
             // o texto em cima do destaque e da cor de um projeto usa a do fundo
             check("botão e etiqueta", &[t.paper], &[&t.projects[..], &[t.accent]].concat(), READABLE);
+            check("nome da aba", &t.projects, &[t.select], READABLE);
             for back in t.projects.iter().chain([&t.accent]) {
                 check("tecla do botão", &[t.soft_on(*back)], &[*back], READABLE);
             }

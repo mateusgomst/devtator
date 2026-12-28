@@ -23,7 +23,7 @@ pastas
   cliente
 ```
 
-- As 3 últimas conversas, com o nome que o Claude deu, a pasta e há quanto tempo você mexeu nela. Sem nome, aparece o começo da sua última mensagem.
+- As 5 últimas conversas (eram 3 até a spec 17), com o nome que o Claude deu, a pasta e há quanto tempo você mexeu nela. Sem nome, aparece o começo da sua última mensagem.
 - A última já vem escolhida: `dev` e Enter voltam para onde você estava. `↓` desce para as pastas.
 - Enter numa pasta continua abrindo uma conversa nova.
 - Ao digitar ou entrar numa pasta, as conversas somem. A busca não muda.
@@ -49,7 +49,7 @@ Esse formato é interno do Claude. Se mudar numa versão futura, as conversas de
 
 - Só com o Claude Code como harness. Kiro e Codex ficam para depois.
 - Só é lido o começo e o fim (64 KB) das conversas mais recentes, uma vez, ao abrir. Se a última mensagem for maior que isso, até 1 MB do fim.
-- Só com espaço na tela: com menos de 20 linhas, fica só a lista de pastas.
+- Só com espaço na tela: em terminal baixo aparecem menos, até 3. Com menos de 20 linhas, fica só a lista de pastas.
 - Conversa aberta por script (`claude -p`) não aparece.
 - Comando que já escolhe a conversa (`--continue`, `--resume`) ou que usa recursos do shell (`|`, `;`) fica sem o histórico.
 

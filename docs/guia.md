@@ -1,6 +1,6 @@
 # Guia do devtator
 
-[Instalar](#instalar) · [Teclas](#teclas) · [Gerente de sessões](#gerente-de-sessões) · [Configurar](#configurar) · [Compilar do código](#compilar-do-código) · [Contribuir](#contribuir)
+[Instalar](#instalar) · [Teclas](#teclas) · [Abas](#abas) · [Gerente de sessões](#gerente-de-sessões) · [Configurar](#configurar) · [Compilar do código](#compilar-do-código) · [Contribuir](#contribuir)
 
 ## Instalar
 
@@ -86,6 +86,19 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 Com o mouse, clique nos botões, role o diff e arraste as divisões. Arrastar no código do diff também seleciona.
 
 Numa pasta sem git, o diff abre o repositório de dentro que mudou por último. Um clique no caminho escolhe outro: digite o começo do nome e `Tab` completa.
+
+## Abas
+
+Cada sessão fica numa aba, em cima à esquerda, com a IA, os terminais e o diff dela. A que está à vista tem o fundo cheio, e as outras continuam trabalhando. O gerente, depois de aberto, é a primeira.
+
+| Com o mouse | |
+|---|---|
+| `+` | Abre outra sessão: escolha uma pasta ou uma conversa. `Esc` desiste |
+| Clique na aba | Vai até ela |
+| `×` | Fecha a que está à vista, depois de perguntar |
+| Botão direito na aba | Troca a cor do projeto |
+
+A janela é uma só: se o terminal fechar, fecham todas. As conversas do Claude Code voltam pela lista `continuar` da busca, que mostra as 5 últimas. O que rodava nos terminais se perde.
 
 ## Gerente de sessões
 

@@ -24,6 +24,8 @@ const AGO: u16 = 9;
 const PLACE: u16 = 19;
 /// Linhas por passo da roda do mouse.
 const STEP: isize = 3;
+/// Conversas que precisam caber para a lista aparecer. As outras entram se houver espaço.
+const MIN_TALKS: usize = 3;
 /// Pastas que precisam caber na tela para as conversas aparecerem.
 const MIN_FOLDERS: u16 = 4;
 
@@ -60,6 +62,8 @@ pub struct Search {
     manager: bool,
     /// O Claude existe nesta máquina: sem ele não há gerente.
     claude: bool,
+    /// Aberta por cima de uma sessão, para abrir mais uma: sem o gerente nem o menu.
+    inside: bool,
     /// Quem já cuida desta pasta, em outro terminal, e quando pedimos a conversa dele.
     owner: Option<Owner>,
     called: Option<Instant>,
@@ -71,8 +75,8 @@ pub struct Search {
 
 /// Onde ficou cada parte no último desenho, para o mouse.
 struct Areas {
-    /// As conversas cabem na tela?
-    room: bool,
+    /// Quantas conversas cabem na tela.
+    room: usize,
     /// A linha do gerente, se ela cabe.
     manager: Option<u16>,
     x: u16,
@@ -123,10 +127,11 @@ impl Search {
             talk: None,
             manager: false,
             claude: has_claude(harness),
+            inside: false,
             owner: None,
             called: None,
             error: None,
-            areas: Areas { room: true, manager: Some(0), x: 0, right: 0, talks: 0, list: 0, rows: 0 },
+            areas: Areas { room: usize::MAX, manager: Some(0), x: 0, right: 0, talks: 0, list: 0, rows: 0 },
             cwd: base.clone(),
             base,
             hidden,
@@ -139,6 +144,11 @@ impl Search {
         };
         search.load(None);
         search
+    }
+
+    /// A busca por cima de uma sessão.
+    pub fn inside(self) -> Self {
+        Self { inside: true, claude: false, ..self }
     }
 
     /// Recarrega a pasta atual com as opções novas (depois das opções).
@@ -170,8 +180,8 @@ impl Search {
 
     /// Quantas conversas estão na tela: só na pasta base e sem busca.
     fn shown(&self) -> usize {
-        let on = self.areas.room && self.query.is_empty() && self.cwd == self.base;
-        if on { self.talks.len() } else { 0 }
+        let on = self.query.is_empty() && self.cwd == self.base;
+        if on { self.talks.len().min(self.areas.room) } else { 0 }
     }
 
     /// Quantas linhas o gerente ocupa na seleção: ele sai durante a busca.
@@ -388,6 +398,7 @@ impl Search {
             self.error = None;
         }
         match key.code {
+            KeyCode::F(7) if self.inside => {}
             KeyCode::F(7) => return self.open_manager(),
             KeyCode::Esc if !self.query.is_empty() => {
                 self.query.clear();
@@ -430,13 +441,19 @@ impl Search {
         let below = if tall { 4 } else { 2 };
 
         // o gerente e as conversas ficam entre o campo e as pastas. Se não cabem os dois, ficam as conversas
-        let block = self.talks.len() as u16 + 3;
-        self.areas.room = tall && area.height >= list + block + MIN_FOLDERS + below;
-        self.talk = self.talk.filter(|_| self.areas.room);
-        let shown = self.shown();
-        let rest = if shown > 0 { block } else { 0 } + MIN_FOLDERS + below;
+        let least = self.talks.len().min(MIN_TALKS) as u16;
+        let fits = tall && area.height >= list + least + 3 + MIN_FOLDERS + below;
+        self.areas.room = if fits { least as usize } else { 0 };
+        let rest = if self.shown() > 0 { least + 3 } else { 0 } + MIN_FOLDERS + below;
         self.areas.manager = (tall && area.height >= list + 2 + rest).then_some(list);
         self.manager &= self.head() > 0;
+        if fits {
+            // o que sobrar é das conversas mais antigas
+            let used = list + 2 * self.head() as u16 + 3 + MIN_FOLDERS + below;
+            self.areas.room = area.height.saturating_sub(used).max(least) as usize;
+        }
+        let shown = self.shown();
+        self.talk = self.talk.filter(|_| shown > 0).map(|row| row.min(shown - 1));
         if self.head() > 0 {
             self.draw_manager(buf, t, x, list, w);
             list += 2;
@@ -445,7 +462,7 @@ impl Search {
         if shown > 0 {
             put(buf, x, list, t.span(t.muted, "continuar"));
             self.draw_talks(buf, t, x, w);
-            list += block;
+            list += shown as u16 + 3;
             put(buf, x, list - 1, t.span(t.muted, "pastas"));
         }
 
@@ -514,7 +531,7 @@ impl Search {
         if !typed && self.cwd != self.base {
             keys.push(("←", "volta"));
         }
-        keys.push(("esc", if typed { "limpa" } else { "menu" }));
+        keys.push(("esc", if typed { "limpa" } else if self.inside { "cancela" } else { "menu" }));
         if self.called.is_some() {
             keys = vec![("esc", "desiste")]; // o gerente está vindo, e as outras não fazem nada
         }
@@ -558,7 +575,7 @@ impl Search {
         let now = SystemTime::now();
         let place = if w >= 60 { PLACE + 2 } else { 0 };
         let room = w.saturating_sub(AGO + 2 + place);
-        for (y, (i, talk)) in (self.areas.talks..).zip(self.talks.iter().enumerate()) {
+        for (y, (i, talk)) in (self.areas.talks..).zip(self.talks.iter().enumerate().take(self.shown())) {
             let on = self.talk == Some(i);
             let name = truncate(&talk.name, room as usize);
             if on {
@@ -752,6 +769,59 @@ mod tests {
         for (w, h) in [(1, 1), (20, 20), (40, 20), (66, 25), (200, 60)] {
             draw(&mut s, w, h);
         }
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// Aparecem de 3 a 5, conforme a altura. O gerente vem antes da quarta.
+    #[test]
+    fn as_conversas_que_cabem() {
+        let tmp = std::env::temp_dir().join(format!("devtator-cabem-{}", std::process::id()));
+        std::fs::create_dir_all(tmp.join("pasta")).unwrap();
+        let cfg = Config { harness: "sh".into(), ..Config::default() };
+        let t = crate::theme::for_config(&cfg).0;
+        let mut s = Search::new(tmp.clone(), "sh", false);
+        for (talks, claude, heights) in [
+            (5, false, &[(19, 0), (20, 3), (21, 4), (22, 5), (60, 5)][..]),
+            (5, true, &[(19, 0), (20, 3), (21, 4), (22, 3), (23, 4), (24, 5), (60, 5)]),
+            (3, false, &[(19, 0), (20, 3), (60, 3)]),
+            (1, false, &[(17, 0), (18, 1), (60, 1)]),
+            (0, true, &[(60, 0)]),
+        ] {
+            s.talks = (0..talks).map(|i| Talk::fake(i, &format!("Conversa {i}"), tmp.join("pasta"))).collect();
+            s.claude = claude;
+            for (h, want) in heights {
+                s.areas.room = usize::MAX;
+                s.refilter();
+                (0..talks).for_each(|_| s.step(1)); // a escolhida é a última linha, ou sai junto com ela
+                let mut buf = Buffer::empty(ratatui::layout::Rect::new(0, 0, 80, *h));
+                s.draw(&mut buf, &t, &cfg, None, true);
+                let line = |y| (0..80).map(|x| buf[(x, y)].symbol().to_string()).collect::<String>();
+                let rows: Vec<u16> = (0..*h).filter(|y| line(*y).contains("Conversa ")).collect();
+                assert_eq!((rows.len(), s.shown()), (*want, *want), "{talks} conversas em {h} linhas");
+                assert!(s.talk.is_none_or(|row| row < *want));
+                for (i, y) in rows.iter().enumerate() {
+                    assert_eq!(s.row_at(20, *y), Some(s.head() + i));
+                }
+                let folder = (0..*h).rfind(|y| line(*y).contains("pasta ")).unwrap();
+                assert_eq!(s.row_at(20, folder), Some(s.head() + want));
+            }
+        }
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn por_cima_de_uma_sessao() {
+        let tmp = std::env::temp_dir().join(format!("devtator-dentro-{}", std::process::id()));
+        std::fs::create_dir_all(tmp.join("p0")).unwrap();
+        let cfg = Config { harness: "sh".into(), ..Config::default() };
+        let t = crate::theme::for_config(&cfg).0;
+        let mut s = Search::new(tmp.clone(), "sh", false).inside();
+        let mut buf = Buffer::empty(ratatui::layout::Rect::new(0, 0, 80, 30));
+        s.draw(&mut buf, &t, &cfg, None, true);
+        let text: String = buf.content.iter().map(|c| c.symbol()).collect();
+        assert!(!text.contains("gerente") && text.contains("esc cancela"));
+        assert!(matches!(s.key(KeyEvent::from(KeyCode::F(7)), &cfg), Action::None) && s.error.is_none());
+        assert!(matches!(s.key(KeyEvent::from(KeyCode::Enter), &cfg), Action::Open(Target::Project(dir, _)) if dir == tmp.join("p0")));
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

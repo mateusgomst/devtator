@@ -19,6 +19,7 @@ mod shell_menu;
 mod start;
 mod syntax;
 mod sys;
+mod tabs;
 mod talks;
 mod term;
 mod theme;

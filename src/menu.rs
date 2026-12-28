@@ -13,7 +13,7 @@ use crate::theme::Theme;
 /// O que o menu pede a quem o abriu.
 pub enum Answer {
     None,
-    /// Fecha a tela atual do menu.
+    /// Fecha o menu inteiro, de qualquer tela dele.
     Back,
     Quit,
     /// Uma opção mudou: salva na hora.
@@ -111,7 +111,6 @@ impl Menu {
         }
     }
 
-    /// `Back` só sai daqui quando é para fechar o menu inteiro.
     pub fn key(&mut self, key: KeyEvent, cfg: &Config) -> Answer {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             if matches!(self.view, View::Items) && self.row == 2 {
@@ -121,13 +120,10 @@ impl Menu {
             return Answer::None;
         }
         match &mut self.view {
-            View::Options(o) => match o.key(key) {
-                Answer::Back => self.view = View::Items,
-                other => return other,
-            },
+            View::Options(o) => return o.key(key),
             View::Help => {
                 if matches!(key.code, KeyCode::Esc | KeyCode::F(2) | KeyCode::Enter) {
-                    self.view = View::Items;
+                    return Answer::Back;
                 }
             }
             View::Items => match key.code {
@@ -170,11 +166,8 @@ impl Menu {
                     }
                 }
             }
-            View::Help if click => self.view = View::Items,
-            View::Options(o) if click => match o.click(at, area) {
-                Answer::Back => self.view = View::Items,
-                other => return other,
-            },
+            View::Help if click => return Answer::Back,
+            View::Options(o) if click => return o.click(at, area),
             _ => {}
         }
         Answer::None
@@ -263,6 +256,7 @@ impl Menu {
             ("f5", f5),
             ("f7", f7),
             ("shift+f3", other),
+            ("+ e ×", "abrem e fecham uma aba, com o mouse"),
             ("", ""),
             ("", "no terminal"),
             ("f6", "abre o menu dele, como o botão direito"),
@@ -289,7 +283,7 @@ impl Menu {
         }
         let hint = Rect { y: rect.bottom(), height: 1, ..rect };
         letters::blank(buf, t, hint);
-        put(buf, rect.x + 2, hint.y, t.keys(&[("esc", "volta ao menu")]));
+        put(buf, rect.x + 2, hint.y, t.keys(&[("esc", "sai")]));
     }
 }
 
@@ -320,8 +314,10 @@ mod tests {
         press(&mut m, KeyCode::Down);
         press(&mut m, KeyCode::Enter);
         assert!(matches!(m.view, View::Help));
-        assert!(matches!(press(&mut m, KeyCode::Esc), Answer::None)); // volta ao menu, não fecha
-        press(&mut m, KeyCode::Down);
+        assert!(matches!(press(&mut m, KeyCode::Esc), Answer::Back)); // fecha tudo, sem passar pelo menu
+        assert!(matches!(press(&mut Menu::options(&cfg), KeyCode::Esc), Answer::Back));
+        let mut m = Menu::new();
+        press(&mut m, KeyCode::Up);
         assert!(matches!(press(&mut m, KeyCode::Enter), Answer::Quit));
         assert!(matches!(press(&mut m, KeyCode::Esc), Answer::Back));
 
@@ -357,7 +353,8 @@ mod tests {
             assert!(matches!(m.view, View::Items));
             m.mouse(ev(click, help.x, help.y), area, &cfg);
             assert!(matches!(m.view, View::Help));
-            m.mouse(ev(click, 0, 0), area, &cfg);
+            assert!(matches!(m.mouse(ev(click, 0, 0), area, &cfg), Answer::Back));
+            let mut m = Menu::new();
             assert!(matches!(m.mouse(ev(click, quit.x, quit.y), area, &cfg), Answer::Quit));
             m.mouse(ev(click, options.x, options.y), area, &cfg);
             assert!(matches!(m.view, View::Options(_)));
@@ -367,8 +364,7 @@ mod tests {
             term.draw(|f| m.draw(f, &crate::theme::for_config(&cfg).0, "claude", true)).unwrap();
             let buf = term.backend().buffer();
             let back = area.positions().find(|p| buf[*p].symbol() == "‹").unwrap();
-            m.mouse(ev(click, back.x, back.y), area, &cfg); // no ‹ de cima: volta ao menu
-            assert!(matches!(m.view, View::Items));
+            assert!(matches!(m.mouse(ev(click, back.x, back.y), area, &cfg), Answer::Back)); // no ‹ de cima
         }
     }
 }

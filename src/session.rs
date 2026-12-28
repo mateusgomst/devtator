@@ -4,8 +4,8 @@
 //! o header em cima, o harness embaixo e, se você pedir, o git diff e um terminal ao lado. Só o que
 //! mudou de um quadro para o outro vai para o terminal de verdade.
 //!
-//! Com o gerente, a janela tem mais de uma sala: a dele e as dos projetos. Uma está à vista, e as outras
-//! continuam trabalhando.
+//! A janela pode ter várias salas: uma por aba, e a do gerente. Uma está à vista, e as outras continuam
+//! trabalhando.
 
 use std::io::{self, BufWriter, Stdout, Write};
 use std::path::{Path, PathBuf};
@@ -30,11 +30,13 @@ use crate::manager::{self, Ask, Owner, Row, Wish};
 use crate::menu::{Answer, Menu};
 use crate::panel::{self, Key, Panel};
 use crate::panes::{Cut, Id, Place, Shells};
+use crate::search::Search;
 use crate::shell_menu::{self, Item, ShellMenu};
 use crate::sys::Keyboard;
+use crate::tabs::{Hit, Strip, names, split_label};
 use crate::term::Term;
-use crate::theme::{CURSOR_BACK, Theme, cut, mix, wrap};
-use crate::{ask, App, BLINK, Target, clipboard, config, projects, sys, talks, usage};
+use crate::theme::{CURSOR_BACK, Theme, cut, wrap};
+use crate::{ask, Action, App, BLINK, Target, clipboard, config, projects, sys, talks, usage};
 
 /// As teclas do devtator nos terminais comuns, no console do Linux e no protocolo novo de teclado.
 const F2: [&[u8]; 4] = [b"\x1bOQ", b"\x1b[12~", b"\x1b[[B", b"\x1b[Q"];
@@ -65,8 +67,8 @@ const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l";
 const MIN_ROWS: u16 = 8;
 /// Terminal mais estreito que isso não divide: o que estiver aberto ocupa a tela toda.
 const MIN_SPLIT: u16 = 76;
-/// Com menos colunas, a etiqueta do projeto fica sem a pasta de cima.
-const MIN_PARENT: u16 = 60;
+/// Com menos colunas, o botão do gerente some: o espaço é do nome do projeto, ou do dele.
+const MIN_MANAGER: u16 = 50;
 /// Colunas mínimas de cada lado da divisão.
 const MIN_HARNESS: u16 = 38;
 const MIN_SIDE: u16 = 32;
@@ -101,11 +103,6 @@ const BRINGING: &str = "Trazendo o gerente para cá...";
 const INFO_WAIT: Duration = Duration::from_secs(1);
 /// Até quando uma resposta do terminal ainda é da última pergunta.
 const REPLY_WAIT: Duration = Duration::from_secs(2);
-
-/// O último pedaço de `label`: o nome do projeto, sem a pasta de cima.
-fn split_label(label: &str) -> (&str, &str) {
-    label.split_at(label.rfind('/').map_or(0, |i| i + 1))
-}
 
 /// Título da janela: `projeto · devtator`.
 fn title(label: &str) -> String {
@@ -235,8 +232,6 @@ struct Buttons {
     running: bool,
     /// À vista está o gerente, e não um projeto.
     manager: bool,
-    /// Há para onde ir com o F7.
-    other: bool,
     /// O gerente, fora da vista, espera a pessoa.
     asks: bool,
 }
@@ -245,12 +240,8 @@ struct Buttons {
 fn buttons(cols: u16, look: Buttons) -> Vec<(Button, &'static str, &'static str, u16, u16)> {
     let shell = if look.running { "● terminal" } else { "terminal" };
     let side = if look.manager { "sessões" } else { "diff" };
-    let other = match look {
-        Buttons { manager: true, .. } => "projeto",
-        Buttons { asks: true, .. } => "? gerente",
-        _ => "gerente",
-    };
-    let all = [(Button::Menu, "menu", "F2"), (Button::Side, side, "F3"), (Button::Shell, shell, "F4"), (Button::Manager, other, "F7")];
+    let manager = if look.asks { "? gerente" } else { "gerente" };
+    let all = [(Button::Menu, "menu", "F2"), (Button::Side, side, "F3"), (Button::Shell, shell, "F4"), (Button::Manager, manager, "F7")];
     let mut end = cols.saturating_sub(1);
     let place = |(id, name, key): (Button, &'static str, &'static str)| {
         let key = if cols >= MIN_SPLIT { key } else { "" };
@@ -259,24 +250,12 @@ fn buttons(cols: u16, look: Buttons) -> Vec<(Button, &'static str, &'static str,
         end = x.saturating_sub(1);
         (id, name, key, x, w)
     };
-    all.into_iter().take(3 + look.other as usize).map(place).collect()
+    all.into_iter().take(3 + (cols >= MIN_MANAGER) as usize).map(place).collect()
 }
 
 /// A coluna em que os botões começam.
 fn buttons_start(cols: u16, look: Buttons) -> u16 {
     buttons(cols, look).last().map_or(cols, |button| button.3)
-}
-
-/// A etiqueta do projeto: a pasta de cima, o nome e a largura com as margens.
-fn tag(label: &str, cols: u16, look: Buttons) -> (&str, String, u16) {
-    let end = buttons_start(cols, look);
-    let (parent, name) = split_label(label);
-    let width = |text: &str| Span::raw(text).width();
-    let room = end.saturating_sub(3) as usize; // as duas margens e um espaço antes dos botões
-    let parent = if cols < MIN_PARENT || width(label) > room { "" } else { parent };
-    let name = cut(name, room);
-    let w = width(parent) + width(&name);
-    (parent, name, if w == 0 { 0 } else { w as u16 + 2 })
 }
 
 // ---- teclado e mouse ----
@@ -409,8 +388,8 @@ fn is_ctrl_c(mut keys: &[u8]) -> bool {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Spot {
     None,
-    /// A etiqueta do projeto.
-    Tag,
+    /// Uma aba, o × ou o +.
+    Tabs(Hit),
     Button(Button),
     Split,
     Bar,
@@ -453,6 +432,10 @@ enum Pop {
     DiffPath(DiffPath),
     /// Um aviso sobre o gerente. Com um dono, ele está em outro terminal, e o Enter traz ele para cá.
     Note(String, Option<Owner>),
+    /// A busca, para abrir mais uma sessão.
+    New(Box<Search>),
+    /// Fechar a sala com este número?
+    Close(usize),
 }
 
 /// A conversa do gerente vindo de outro terminal.
@@ -871,10 +854,92 @@ impl Session<'_> {
             let before = std::mem::replace(&mut session.room, next);
             session.others.push(before);
         });
-        self.pop = self.pop.take().filter(|pop| matches!(pop, Pop::Note(..))); // o resto era da outra sala
+        self.pop = self.pop.take().filter(|pop| matches!(pop, Pop::Note(..) | Pop::New(_))); // o resto era da outra sala
         self.hover = Spot::None;
         drop(sys::write_out(title(&self.room.label).as_bytes()));
         self.reap(); // enquanto ela esteve fora da vista, ninguém olhou os terminais dela
+    }
+
+    /// As abas, na ordem em que as sessões abriram.
+    fn strip(&self) -> Strip {
+        let projects = || rooms(&self.room, &self.others).filter(|room| room.panel.is_none());
+        let mut all: Vec<_> = projects().map(|room| (room.id, room.label.as_str())).collect();
+        all.sort_unstable_by_key(|(id, _)| *id);
+        let front = self.room.panel.is_some();
+        let manager = rooms(&self.room, &self.others).any(|room| room.panel.is_some()).then_some(front);
+        let at = if front { self.others.last().map_or(0, |room| room.id) } else { self.room.id };
+        let (cols, look) = (self.size.0, self.buttons());
+        Strip::new(&all, at, manager, buttons_start(cols, look).saturating_sub(1), cols)
+    }
+
+    /// O nome da sala na aba dela.
+    fn name(&self, id: usize) -> String {
+        let mut all: Vec<_> = rooms(&self.room, &self.others).filter(|room| room.panel.is_none()).collect();
+        all.sort_unstable_by_key(|room| room.id);
+        let labels: Vec<_> = all.iter().map(|room| room.label.as_str()).collect();
+        all.iter().position(|room| room.id == id).map(|at| names(&labels).swap_remove(at)).unwrap_or_default()
+    }
+
+    fn click_tab(&mut self, hit: Hit) {
+        match hit {
+            Hit::Tab(id) | Hit::More(id) => self.go(id),
+            // sem o botão na tela, a aba dele também leva de volta
+            Hit::Manager if self.room.panel.is_none() || self.size.0 < MIN_MANAGER => self.swap(),
+            Hit::Manager | Hit::Here => {}
+            Hit::Close => self.open_pop(Pop::Close(self.room.id)),
+            Hit::New => match config::resolve_dir(&self.app.config.base_dir) {
+                Some(base) => {
+                    let search = Search::new(base, &self.app.config.harness, self.app.config.show_hidden);
+                    self.open_pop(Pop::New(Box::new(search.inside())));
+                }
+                None => self.note("A pasta base não existe. Troque em options, no menu.".into()),
+            },
+        }
+    }
+
+    /// Passa o projeto da sala `id` para a próxima cor, em todas as abas dele.
+    fn recolor(&mut self, id: usize) {
+        let Some(dir) = self.room_mut(id).map(|room| room.dir.clone()) else { return };
+        let color = projects::next_color(&dir);
+        let all = std::iter::once(&mut self.room).chain(&mut self.others);
+        all.filter(|room| room.dir == dir).for_each(|room| room.color = color);
+        self.dirty = true;
+    }
+
+    /// Abre uma sessão numa aba nova, com o comando `cmd`, e vai até ela.
+    fn open_tab(&mut self, dir: &Path, cmd: &str) {
+        let cmd = usage::watch(cmd, dir, &self.app.theme);
+        match Room::open(self.app.label(dir), dir, &cmd, self.size, &self.modes) {
+            Ok(room) => {
+                let id = self.add(room);
+                self.go(id);
+            }
+            Err(e) => self.note(format!("Não consegui abrir {}: {e}", self.app.label(dir))),
+        }
+    }
+
+    /// Fecha a sala `id`. A última leva o devtator junto.
+    fn close_room(&mut self, id: usize) {
+        if self.others.is_empty() {
+            self.quit();
+        } else if let Some(room) = self.room_mut(id) {
+            // a aba some na hora. O harness leva um segundo ou mais para salvar e sair, e termina fora da vista
+            room.close();
+            self.retire(id);
+        }
+    }
+
+    /// O que a pessoa precisa saber antes de fechar a sala `id`.
+    fn warnings(&self, id: usize) -> Vec<&'static str> {
+        let busy = rooms(&self.room, &self.others).any(|room| room.id == id && room.shells.as_ref().is_some_and(Shells::busy));
+        [
+            (talks::can_resume(&self.app.config.harness), "A conversa fica salva em \"continuar\"."),
+            (busy, "Há um comando rodando no terminal, e ele será encerrado."),
+            (self.others.is_empty(), "É a última: o devtator fecha junto."),
+        ]
+        .into_iter()
+        .filter_map(|(on, text)| on.then_some(text))
+        .collect()
     }
 
     /// F7: do projeto para o gerente dele, e de volta.
@@ -1010,27 +1075,37 @@ impl Session<'_> {
     /// O harness da sala `id` terminou: ela fecha. Devolve o código dele se era a última.
     fn leave_room(&mut self, id: usize, status: ExitStatus) -> Option<ExitStatus> {
         self.drain(id);
-        let Some(next) = self.others.last().map(|room| room.id) else { return Some(status) };
-        if id == self.room.id {
+        if self.others.is_empty() {
+            return Some(status);
+        }
+        let room = self.room_mut(id)?;
+        // ele quebrou: o que escreveu por último some junto com a sala
+        let broke = (room.closing.is_none() && !status.success())
+            .then(|| format!("{} fechou com erro. {}", room.label, room.harness.last_line()));
+        self.retire(id);
+        broke.into_iter().for_each(|text| self.note(text));
+        None
+    }
+
+    /// Tira a sala `id` da janela, que tem outras. O que ainda roda nela termina em `ending`.
+    fn retire(&mut self, id: usize) {
+        if let Some(next) = self.others.last().map(|room| room.id).filter(|_| id == self.room.id) {
             self.go(next);
         }
-        let at = self.others.iter().position(|room| room.id == id)?;
+        let Some(at) = self.others.iter().position(|room| room.id == id) else { return };
         let mut room = self.others.remove(at);
+        self.pop = self.pop.take().filter(|pop| !matches!(pop, Pop::Close(asked) if *asked == id));
         self.asked = self.asked.filter(|asked| asked.0 != id);
         for shell in room.shells.take().into_iter().flat_map(Shells::into_terms) {
             shell.signal(sys::SIGHUP);
             self.ending.push((shell, Instant::now()));
         }
-        // ele quebrou: o que escreveu por último some junto com a sala
-        if room.closing.is_none() && !status.success() {
-            let rest = room.harness.last_line();
-            self.note(format!("{} fechou com erro. {rest}", room.label));
-        }
         self.gave &= room.panel.is_none();
-        drop(room); // o gerente deixa a pasta
+        let Room { harness, panel, .. } = room;
+        self.ending.push((harness, Instant::now()));
+        drop(panel); // o gerente deixa a pasta
         sys::give_back();
         self.dirty = true;
-        None
     }
 
     /// Tira da tela os terminais desta sala que terminaram.
@@ -1243,6 +1318,11 @@ impl Session<'_> {
         self.room.running = self.room.hidden_busy(&at);
         let place = self.room.place(&at);
         let look = self.buttons();
+        let strip = self.strip();
+        let closing = match self.pop {
+            Some(Pop::Close(id)) => Some((self.name(id), self.warnings(id))),
+            _ => None,
+        };
         // o terminal mostra o quadro inteiro de uma vez, se souber fazer isso
         out.backend_mut().write_all(set_mode(2026, true).as_bytes())?;
         if std::mem::take(&mut self.stale) {
@@ -1252,6 +1332,10 @@ impl Session<'_> {
             let t = &self.app.theme;
             if let Some(open) = self.menu.as_ref().filter(|m| m.menu.covers()) {
                 return open.menu.draw(f, t, "", open.eye);
+            }
+            if let Some(Pop::New(search)) = &mut self.pop {
+                t.fill(f, f.area());
+                return search.draw(f.buffer_mut(), t, &self.app.config, None, true);
             }
             let buf = f.buffer_mut();
             if t.paints {
@@ -1309,8 +1393,11 @@ impl Session<'_> {
             }
             if at.header {
                 let head = Header {
-                    label: &self.room.label,
-                    color: t.projects[self.room.color],
+                    strip: &strip,
+                    color: &|id| {
+                        let room = rooms(&self.room, &self.others).find(|room| room.id == id);
+                        t.projects[room.map_or(0, |room| room.color)]
+                    },
                     branch: self.room.branch.as_deref(),
                     look,
                     shell: at.shows_shell(),
@@ -1330,6 +1417,9 @@ impl Session<'_> {
                 path.draw(f, t, area);
             } else if let Some(Pop::Note(text, owner)) = &self.pop {
                 draw_note(f, t, text, owner.is_some(), self.bring.is_some());
+            } else if let Some((name, warnings)) = &closing {
+                t.dim(f.buffer_mut());
+                CloseBox::new(f.area(), warnings).draw(f, t, name);
             } else if let Some(cursor) = cursor {
                 f.set_cursor_position(cursor);
             }
@@ -1346,7 +1436,6 @@ impl Session<'_> {
         Buttons {
             running: self.room.running,
             manager: self.room.panel.is_some(),
-            other: away.is_some() || self.room.panel.is_some() && !self.others.is_empty(),
             asks: away.is_some_and(|panel| panel.manager.view.asks),
         }
     }
@@ -1427,6 +1516,11 @@ impl Session<'_> {
                     match state {
                         sys::State::Ended(status) => {
                             if let Some(status) = self.leave_room(id, status) {
+                                // uma aba fechada agora há pouco: ninguém mais encerraria um harness travado
+                                while !self.ending.is_empty() {
+                                    self.end();
+                                    std::thread::sleep(Duration::from_millis(10));
+                                }
                                 return Ok(status);
                             }
                         }
@@ -1454,6 +1548,24 @@ impl Session<'_> {
         }
     }
 
+    /// Cuida do que já saiu da tela e ainda está fechando. Quem não sai a tempo é encerrado.
+    fn end(&mut self) {
+        if self.ending.is_empty() {
+            return;
+        }
+        let t = &self.app.theme;
+        self.ending.retain_mut(|(term, since)| {
+            term.read(false, FRAME, t, false); // sem ninguém lendo, ele pararia no meio do que escreve
+            if since.elapsed() > QUIT_WAIT {
+                term.signal(sys::SIGKILL);
+            }
+            !matches!(term.state(), sys::State::Ended(_))
+        });
+        if self.ending.is_empty() {
+            sys::give_back();
+        }
+    }
+
     /// O que acontece com a passagem do tempo.
     fn tick(&mut self) {
         let now = Instant::now();
@@ -1475,17 +1587,7 @@ impl Session<'_> {
             self.dirty |= branch != self.room.branch;
             self.room.branch = branch;
         }
-        if !self.ending.is_empty() {
-            self.ending.retain(|(term, since)| {
-                if since.elapsed() > QUIT_WAIT {
-                    term.signal(sys::SIGKILL);
-                }
-                !matches!(term.state(), sys::State::Ended(_))
-            });
-            if self.ending.is_empty() {
-                sys::give_back();
-            }
-        }
+        self.end();
         for room in rooms(&self.room, &self.others) {
             if room.closing.is_some_and(|t| t.elapsed() > QUIT_WAIT) {
                 room.harness.signal(sys::SIGKILL);
@@ -1671,8 +1773,8 @@ impl Session<'_> {
         if at.header && y == 0 {
             let (cols, look) = (self.size.0, self.buttons());
             let button = buttons(cols, look).iter().find(|b| (b.3..b.3 + b.4).contains(&x)).map(|b| b.0);
-            let in_tag = x < tag(&self.room.label, cols, look).2;
-            return button.map_or(if in_tag { Spot::Tag } else { Spot::None }, Spot::Button);
+            let tab = || self.strip().at(x).map_or(Spot::None, Spot::Tabs);
+            return button.map_or_else(tab, Spot::Button);
         }
         let here = Position::new(x, y);
         let inside = |area: Option<Rect>| area.is_some_and(|r| r.contains(here));
@@ -1782,12 +1884,15 @@ impl Session<'_> {
             }
             return self.pane_mouse(&at, pane, b, x, y, up);
         }
+        if let (Spot::Tabs(hit @ (Hit::Tab(_) | Hit::Here)), true) = (spot, !moving && !wheel && !up && b & 3 == 2) {
+            return self.recolor(if let Hit::Tab(id) = hit { id } else { self.room.id });
+        }
         if press {
             let double = self.clicked.0 == spot && self.clicked.1.elapsed() < DOUBLE;
             self.clicked = (spot, Instant::now());
             self.dirty = true;
             match spot {
-                Spot::Tag => self.room.color = projects::next_color(&self.room.dir),
+                Spot::Tabs(hit) => self.click_tab(hit),
                 Spot::Button(Button::Menu) => self.open_menu(),
                 Spot::Button(Button::Side) => self.toggle_side(),
                 Spot::Button(Button::Manager) => self.swap(),
@@ -2003,6 +2108,43 @@ impl Session<'_> {
                     self.close_note();
                     owner.into_iter().for_each(|owner| self.call(owner));
                 }
+                (Some(Pop::New(search)), event) => {
+                    let action = match event {
+                        Event::Key(key) if key.kind != KeyEventKind::Press => continue,
+                        Event::Key(key) if crate::is_ctrl_c(&key) => Action::Menu,
+                        Event::Key(key) => search.key(key, &self.app.config),
+                        Event::Mouse(ev) => search.mouse(ev, &self.app.config),
+                        _ => continue,
+                    };
+                    match action {
+                        Action::Open(Target::Project(dir, cmd)) => {
+                            self.pop = None;
+                            self.open_tab(&dir, &cmd);
+                        }
+                        Action::Menu => self.pop = None, // aqui o Esc desiste
+                        _ => {}
+                    }
+                }
+                (Some(Pop::Close(id)), event) => {
+                    let id = *id;
+                    let sure = match event {
+                        Event::Key(key) if key.kind != KeyEventKind::Press => continue,
+                        Event::Key(key) if key.code == KeyCode::Esc || crate::is_ctrl_c(&key) => false,
+                        Event::Key(key) if key.code == KeyCode::Enter => true,
+                        Event::Mouse(ev) if ev.kind == MouseEventKind::Down(MouseButton::Left) => {
+                            let area = Rect::new(0, 0, self.size.0, self.size.1);
+                            match CloseBox::new(area, &self.warnings(id)).click(Position::new(ev.column, ev.row)) {
+                                Some(sure) => sure,
+                                None => continue,
+                            }
+                        }
+                        _ => continue,
+                    };
+                    self.pop = None;
+                    if sure {
+                        self.close_room(id);
+                    }
+                }
                 (None, _) => {}
             }
         }
@@ -2072,8 +2214,9 @@ fn cursor_in(screen: &vt100::Screen, area: Rect) -> Option<Position> {
 }
 
 struct Header<'a> {
-    label: &'a str,
-    color: Color,
+    strip: &'a Strip,
+    /// A cor do projeto de uma sala.
+    color: &'a dyn Fn(usize) -> Color,
     branch: Option<&'a str>,
     look: Buttons,
     /// O que está à vista: o botão fica aceso.
@@ -2095,15 +2238,14 @@ impl Header<'_> {
             buf.set_style(Rect { x, y: 0, width, height: 1 }.intersection(bar), Style::new().bg(color));
         };
 
-        let (parent, name, w) = tag(self.label, cols, self.look);
-        put(buf, 1, 0, t.span(t.soft_on(self.color), parent.to_string()));
-        put(buf, 1 + Span::raw(parent).width() as u16, 0, t.strong(t.paper, name));
-        paint(buf, 0, w, if self.hover == Spot::Tag { mix(self.color, t.fg, 0.35) } else { self.color });
+        let hover = if let Spot::Tabs(hit) = self.hover { Some(hit) } else { None };
+        self.strip.draw(buf, t, hover, self.color);
 
         // a branch cabe inteira ou some
-        let room = buttons_start(cols, self.look).saturating_sub(w + 3) as usize;
+        let x = self.strip.end + 1;
+        let room = buttons_start(cols, self.look).saturating_sub(x + 1) as usize;
         if let Some(branch) = self.branch.filter(|b| Span::raw(*b).width() <= room) {
-            put(buf, w + 2, 0, t.span(t.muted, branch.to_string()));
+            put(buf, x, 0, t.span(t.muted, branch.to_string()));
         }
 
         for (id, name, key, x, w) in buttons(cols, self.look) {
@@ -2111,7 +2253,7 @@ impl Header<'_> {
                 Button::Shell => self.shell,
                 Button::Side => self.side,
                 Button::Menu => self.menu,
-                Button::Manager => false,
+                Button::Manager => self.look.manager,
             };
             let back = match (on, self.hover == Spot::Button(id)) {
                 (true, _) => t.accent,
@@ -2155,6 +2297,64 @@ fn draw_note(f: &mut Frame, t: &Theme, text: &str, bring: bool, wait: bool) {
     };
     letters::blank(buf, t, Rect { y: rect.bottom(), height: 1, ..rect });
     put(buf, rect.x + 2, rect.bottom(), t.keys(keys));
+}
+
+/// A pergunta antes de fechar uma sessão. O desenho e o clique usam a mesma conta.
+struct CloseBox {
+    rect: Rect,
+    lines: Vec<String>,
+    cancel: Rect,
+    close: Rect,
+}
+
+impl CloseBox {
+    const CANCEL: &str = " cancelar ";
+    const CLOSE: &str = " fechar ";
+
+    fn new(area: Rect, warnings: &[&str]) -> Self {
+        let w = NOTE.min(area.width);
+        let mut lines: Vec<_> = warnings.iter().flat_map(|text| wrap(text, w.saturating_sub(4) as usize, 3)).collect();
+        // em cima a pergunta e um espaço, embaixo um espaço e os botões
+        let h = (lines.len() as u16 + 6 - lines.is_empty() as u16).min(area.height);
+        lines.truncate(h.saturating_sub(6) as usize);
+        let rect = Rect { x: letters::center(area, w), y: (area.height - h) / 2, width: w, height: h };
+        let y = rect.bottom().saturating_sub(if h > 2 { 2 } else { 1 });
+        let button = |right: u16, text: &str| {
+            let width = text.len() as u16;
+            Rect { x: right.saturating_sub(width), y, width, height: 1 }.intersection(area)
+        };
+        let close = button(rect.right().saturating_sub(2), Self::CLOSE);
+        Self { rect, lines, cancel: button(close.x.saturating_sub(2), Self::CANCEL), close }
+    }
+
+    /// Some(true) fecha, Some(false) desiste. None = um clique no meio da caixa.
+    fn click(&self, at: Position) -> Option<bool> {
+        if self.close.contains(at) {
+            return Some(true);
+        }
+        (self.cancel.contains(at) || !self.rect.contains(at)).then_some(false)
+    }
+
+    fn draw(&self, f: &mut Frame, t: &Theme, name: &str) {
+        let rect = self.rect;
+        t.fill_box(f, rect);
+        f.render_widget(t.panel(t.line).title_top(t.name("fechar sessão")), rect);
+        let buf = f.buffer_mut();
+        let room = rect.width.saturating_sub(4) as usize;
+        if rect.height > 3 {
+            put(buf, rect.x + 2, rect.y + 1, t.bold(cut(&format!("Fechar {name}?"), room)));
+        }
+        for (y, line) in (rect.y + 3..).zip(&self.lines) {
+            put(buf, rect.x + 2, y, t.span(t.fg, line.clone()));
+        }
+        put(buf, self.cancel.x, self.cancel.y, t.span(t.fg, Self::CANCEL));
+        buf.set_style(self.cancel, Style::new().bg(t.select));
+        put(buf, self.close.x, self.close.y, t.strong(t.paper, Self::CLOSE));
+        buf.set_style(self.close, Style::new().bg(t.accent));
+        let hint = Rect { y: rect.bottom(), height: 1, ..rect };
+        letters::blank(buf, t, hint);
+        put(buf, rect.x + 2, hint.y, t.keys(&[("enter", "fecha"), ("esc", "cancela")]));
+    }
 }
 
 /// Cor de uma divisão: clara com o mouse em cima, e o puxador mais forte que a linha.
@@ -2393,8 +2593,8 @@ mod tests {
         let text = |cols: u16, look: Buttons| -> String {
             let mut buf = Buffer::empty(Rect::new(0, 0, cols, 2));
             let head = Header {
-                label: "cliente/loja",
-                color: t.projects[0],
+                strip: &Strip::new(&[(0, "cliente/loja")], 0, look.manager.then_some(true), buttons_start(cols, look).saturating_sub(1), cols),
+                color: &|_| t.projects[0],
                 branch: Some("main"),
                 look,
                 shell: true,
@@ -2408,26 +2608,53 @@ mod tests {
         let plain = Buttons::default();
         assert_eq!(
             text(100, plain),
-            " cliente/loja   main".to_string() + &" ".repeat(46) + " terminal F4   diff F3   menu F2  "
+            " cliente/loja ×   +  main".to_string() + &" ".repeat(28) + " gerente F7   terminal F4   diff F3   menu F2  "
         );
         assert!(text(100, Buttons { running: true, ..plain }).contains(" ● terminal F4   diff F3 "));
-        assert!(text(76, plain).starts_with(" cliente/loja   main   "));
-        assert!(text(50, plain).starts_with(" loja   main "));
-        assert!(text(36, plain).starts_with(" loja ") && !text(36, plain).contains("main"));
-        // com o gerente na janela, há para onde ir
-        let other = Buttons { other: true, ..plain };
-        assert!(text(100, other).ends_with("  gerente F7   terminal F4   diff F3   menu F2  "));
-        assert!(text(100, Buttons { asks: true, ..other }).contains("  ? gerente F7   terminal F4 "));
-        let manager = Buttons { manager: true, ..other };
-        assert!(text(100, manager).ends_with("  projeto F7   terminal F4   sessões F3   menu F2  "));
+        assert!(text(76, plain).starts_with(" cliente/loja ×   +  main "), "{}", text(76, plain));
+        assert!(text(50, plain).starts_with(" loja ×   + "), "{}", text(50, plain));
+        assert!(text(36, plain).starts_with(" loja ") && !text(36, plain).contains("gerente"));
+        assert!(text(100, Buttons { asks: true, ..plain }).contains("  ? gerente F7   terminal F4 "));
+        let manager = Buttons { manager: true, ..plain };
+        assert!(text(100, manager).starts_with(" gerente   cliente/loja   +  main "), "{}", text(100, manager));
+        assert!(text(40, manager).starts_with(" gerente     terminal "), "{}", text(40, manager));
+        assert!(text(100, manager).ends_with("  gerente F7   terminal F4   sessões F3   menu F2  "));
         for cols in 0..120 {
-            for look in [plain, other, Buttons { running: true, asks: true, ..other }, manager] {
+            for look in [plain, Buttons { running: true, asks: true, ..plain }, manager] {
                 text(cols, look);
                 let all = buttons(cols, look);
                 assert!(cols < 46 || all[0].3 + all[0].4 < cols && all.is_sorted_by(|a, b| b.3 + b.4 < a.3), "{cols}");
             }
         }
         assert_eq!(title("cliente/loja"), "\x1b]2;loja · devtator\x07");
+    }
+
+    #[test]
+    fn a_pergunta_antes_de_fechar() {
+        let t = crate::theme::for_config(&config::Config::default()).0;
+        let warnings = ["A conversa fica salva em \"continuar\".", "Há um comando rodando no terminal, e ele será encerrado."];
+        for (w, h) in (0..80).flat_map(|w| (0..24).map(move |h| (w, h))) {
+            for warnings in [&warnings[..], &[]] {
+                let ask = CloseBox::new(Rect::new(0, 0, w, h), warnings);
+                let mut out = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+                out.draw(|f| ask.draw(f, &t, "loja")).unwrap();
+                if w < 24 || h < 3 {
+                    continue; // aí ficam o Enter e o Esc
+                }
+                // o clique acerta o que está escrito
+                let buf = out.backend().buffer();
+                for (rect, text, sure) in [(ask.cancel, "cancelar", false), (ask.close, "fechar", true)] {
+                    let shown: String = rect.positions().map(|at| buf[at].symbol()).collect();
+                    assert_eq!(shown.trim(), text, "{w}x{h}");
+                    assert!(rect.positions().all(|at| ask.click(at) == Some(sure)), "{w}x{h}");
+                }
+                let middle = Position::new(ask.rect.x + 1, ask.rect.y);
+                assert_eq!(ask.click(middle), None);
+                if ask.rect.x > 0 {
+                    assert_eq!(ask.click(Position::new(0, 0)), Some(false));
+                }
+            }
+        }
     }
 
     /// Quanto custa um quadro. `cargo test --release mede -- --ignored --nocapture`
@@ -2443,8 +2670,8 @@ mod tests {
             println!("{what:45} {:9.1} µs", start.elapsed().as_secs_f64() * 1e6 / 2000.0);
         };
         let head = Header {
-            label: "cliente/loja",
-            color: t.projects[0],
+            strip: &Strip::new(&[(0, "cliente/loja"), (1, "site"), (2, "api")], 0, None, 120, 180),
+            color: &|_| t.projects[0],
             branch: Some("main"),
             look: Buttons::default(),
             shell: true,

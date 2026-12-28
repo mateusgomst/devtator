@@ -17,7 +17,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/img/claro.png">
-  <img src="docs/img/sessao.png" alt="Sessão do devtator: o Claude Code à esquerda, o git diff e o terminal à direita">
+  <img src="docs/img/sessao.png" alt="Sessão do devtator: as abas em cima, o Claude Code à esquerda, o git diff e o terminal à direita">
 </picture>
 
 Funciona com o **Claude Code**, o **Codex**, o **Kiro** ou qualquer outro comando de terminal.
@@ -46,6 +46,7 @@ Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desi
 
 - **Rápido e leve:** abre em milissegundos e usa cerca de 5 MB de memória, fora a IA. É um binário só, de menos de 3 MB.
 - **Busca:** digite parte do nome e abra o projeto, mesmo que ele esteja dentro de outras pastas.
+- **Abas:** várias sessões na mesma janela, cada uma com os seus terminais e o seu diff.
 - **Conversas recentes:** volte para uma conversa do Claude Code com um `Enter`.
 - **Git diff ao lado:** veja o que a IA mudou, com o código colorido e o trecho exato em destaque.
 - **Terminais divididos:** o seu shell na pasta do projeto, quantos precisar.

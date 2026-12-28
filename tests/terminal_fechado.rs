@@ -61,6 +61,7 @@ fn settle(tty: &mut File) {
 /// que recebe.
 const CLAUDE: &str = r#"#!/bin/sh
 [ -e "$CLAUDE_CONFIG_DIR/teimoso" ] && trap '' TERM
+[ -e "$CLAUDE_CONFIG_DIR/surdo" ] && trap '' TERM HUP
 how=começou
 while [ $# -gt 0 ]; do
   case $1 in
@@ -79,6 +80,7 @@ now=$(date +%s)000
 echo "{\"sessionId\":\"$id\",\"cwd\":\"$PWD\",\"procStart\":\"$began\",\"name\":\"$name\",\"status\":\"idle\",\"statusUpdatedAt\":$now}" \
   > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
 echo "$how $id"
+[ -e "$CLAUDE_CONFIG_DIR/surdo" ] && exec sleep 30
 exec cat
 "#;
 
@@ -330,6 +332,18 @@ impl Seen {
         self.press_until(UP, "a escolha em sair", |text| row(text) > first);
     }
 
+    /// Espera o devtator sair, lendo a tela como um terminal de verdade: sem isso o último quadro pode encher a
+    /// fila, e ele não termina de escrever.
+    fn wait_exit(&mut self, child: &mut Child) -> Option<i32> {
+        let start = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            assert!(start.elapsed() < Duration::from_secs(8), "não saiu");
+            self.drain();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child.wait().unwrap().code()
+    }
+
     /// Lê o que já chegou, sem esperar.
     fn drain(&mut self) {
         let mut buf = [0; 1 << 16];
@@ -539,11 +553,11 @@ fn projeto_e_gerente_na_mesma_janela() {
     let (tty, mut child) = start(&tmp, &[OPEN], true);
     let mut seen = Seen::new(tty);
     let project = seen.press(b"no projeto\r", "no projeto");
-    assert!(project.starts_with(" proj ") && !project.contains("F7"), "{project}");
+    assert!(project.starts_with(" proj ×   + ") && project.contains(" gerente F7 "), "{project}");
 
     let manager = seen.press(F7, "1 parada");
     let head = manager.lines().next().unwrap();
-    assert!(head.starts_with(" gerente ") && head.contains("projeto F7") && head.contains("sessões F3"), "{manager}");
+    assert!(head.starts_with(" gerente   proj   + ") && head.contains("gerente F7") && head.contains("sessões F3"), "{manager}");
     assert!(manager.contains("■ conversa de proj") && !manager.contains("no projeto"), "{manager}");
     seen.press(b"no gerente\r", "no gerente");
     let project = seen.press(F7, "no projeto");
@@ -570,7 +584,7 @@ fn projeto_e_gerente_na_mesma_janela() {
     assert_eq!(children(&child), 1);
     seen.choose_quit();
     seen.tty.write_all(ENTER).unwrap();
-    assert_eq!(wait_exit(&mut child), Some(0));
+    assert_eq!(seen.wait_exit(&mut child), Some(0));
     fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -583,7 +597,7 @@ fn sair_com_mais_de_uma_sessao_pergunta() {
     seen.choose_quit();
     seen.press(ENTER, "! enter de novo fecha as 2 sessões");
     seen.press(ENTER, "");
-    assert_eq!(wait_exit(&mut child), Some(0));
+    assert_eq!(seen.wait_exit(&mut child), Some(0));
     fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -733,7 +747,8 @@ fn sessao_pedida_abre_na_mesma_conta() {
     let mut seen = Seen::new(tty);
     seen.press(b"", "começou ");
     ask_to_open(&tmp, "base/proj");
-    seen.press(b"", "conversa de proj");
+    let manager = seen.press(b"", "conversa de proj");
+    assert!(manager.starts_with(" gerente   proj   + "), "ela vira uma aba: {manager}");
     assert_eq!(fs::read_dir(other.join("sessions")).unwrap().count(), 2);
     assert!(!tmp.join("claude/sessions").exists());
     drop(seen);
@@ -788,7 +803,7 @@ fn nada_abre_durante_a_saida() {
     seen.tty.write_all(ENTER).unwrap();
     std::thread::sleep(Duration::from_millis(100));
     ask_to_open(&tmp, "base/proj");
-    assert_eq!(wait_exit(&mut child), Some(0));
+    assert_eq!(seen.wait_exit(&mut child), Some(0));
     fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -831,5 +846,196 @@ fn fechar_com_o_gerente_aberto() {
         assert!(start.elapsed() < Duration::from_secs(5), "uma sessão continuou rodando");
         std::thread::sleep(Duration::from_millis(10));
     }
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+// ---- as abas ----
+
+/// Cada aba tem o seu programa, os seus terminais e o seu diff, e continua trabalhando fora da vista.
+#[test]
+fn cada_aba_com_o_que_e_dela() {
+    let tmp = prepare("abas", "claude");
+    for dir in ["api", "site"] {
+        fs::create_dir(tmp.join("base").join(dir)).unwrap();
+    }
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    seen.press(b"no projeto\r", "no projeto");
+    seen.press(F4, "terminal F4");
+    // continua contando enquanto a outra aba está à vista
+    let count = b"i=0; while :; do i=$((i+1)); echo $i > conta; sleep 0.05; done\r";
+    seen.press(count, "conta");
+
+    // o + abre a busca, e Esc desiste
+    let plus = seen.click_on("+ ");
+    let search = seen.press(&plus, "digite para buscar");
+    assert!(search.contains("esc cancela") && !search.contains("gerente") && !search.contains("no projeto"), "{search}");
+    seen.press(ESC, "no projeto");
+    assert_eq!(children(&child), 2);
+
+    seen.press(&plus, "digite para buscar");
+    let api = seen.press(b"api\r", " proj   api ×   + ");
+    assert!(!api.contains("no projeto"), "{api}");
+    let read = || fs::read_to_string(tmp.join("base/proj/conta")).unwrap().trim().parse::<u32>().unwrap_or(0);
+    let before = read();
+    seen.press(b"na api\r", "na api");
+    seen.press(F3, "diff F3");
+    assert!(read() > before, "a outra aba parou");
+
+    // a ordem não muda, e o que é de uma não aparece na outra
+    let click = seen.click_on("proj ");
+    let project = seen.press(&click, "no projeto");
+    assert!(project.starts_with(" proj ×   api   + ") && project.contains("conta") && !project.contains("na api"), "{project}");
+    let plus = seen.click_on("+ ");
+    seen.press(&plus, "digite para buscar");
+    seen.press(b"site\r", " proj   api   site ×   + ");
+    let click = seen.click_on("api ");
+    let api = seen.press(&click, "na api");
+    assert!(api.starts_with(" proj   api ×   site   + "), "{api}");
+
+    // do gerente, a lista leva até a aba. E elas continuam em cima, nenhuma à vista
+    let manager = seen.press(F7, "3 paradas");
+    assert!(manager.starts_with(" gerente   proj   api   site   + "), "{manager}");
+    let line = seen.click_on("conversa de proj");
+    seen.press(&line, "aberta nesta janela");
+    seen.press(ENTER, "no projeto");
+
+    // uma janela menor mostra menos, e nada quebra
+    for cols in [90, 70, 50, 36, 20, 5, 1, 140] {
+        seen.resize((40, cols));
+        seen.text();
+    }
+    seen.press(b"", " gerente   proj ×   api   site   + ");
+    // a aba do gerente também leva até ele
+    let click = seen.click_on("gerente ");
+    seen.press(&click, "3 paradas");
+    drop(seen);
+    wait_exit(&mut child);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Fechar uma aba e logo depois o devtator: um harness que ignora o pedido não fica rodando.
+#[test]
+fn fechar_a_aba_e_logo_sair() {
+    let tmp = prepare("fecha-e-sai", "claude");
+    fs::create_dir(tmp.join("base/api")).unwrap();
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    let plus = seen.click_on("+ ");
+    fs::write(tmp.join("claude/surdo"), "").unwrap();
+    seen.press(&plus, "digite para buscar");
+    seen.press(b"api\r", " proj   api ×   + ");
+    let began = |pid: &str| fs::read_to_string(format!("/proc/{pid}/environ")).is_ok_and(|env| env.contains(&*tmp.to_string_lossy()));
+    let alive = || {
+        let all = fs::read_dir("/proc").unwrap().flatten().map(|entry| entry.file_name().into_string().unwrap_or_default());
+        all.filter(|pid| pid.starts_with(|c: char| c.is_ascii_digit()) && began(pid)).count()
+    };
+    assert!(alive() >= 3);
+    for ready in [" proj ×   + ", ""] {
+        let close = seen.click_on("×");
+        seen.press(&close, "Fechar ");
+        match ready {
+            "" => seen.tty.write_all(ENTER).unwrap(),
+            ready => drop(seen.press(ENTER, ready)),
+        }
+    }
+    assert_eq!(seen.wait_exit(&mut child), Some(0));
+    std::thread::sleep(Duration::from_secs(1)); // quem perdeu o terminal agora ainda está saindo
+    assert_eq!(alive(), 0, "ficou rodando");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// O × pergunta antes, e fecha só a aba à vista. A última leva o devtator junto.
+#[test]
+fn fechar_uma_aba_pergunta() {
+    let tmp = prepare("fecha-aba", "claude");
+    fs::create_dir(tmp.join("base/api")).unwrap();
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    let plus = seen.click_on("+ ");
+    fs::write(tmp.join("claude/teimoso"), "").unwrap(); // o da api ignora o pedido para sair
+    seen.press(&plus, "digite para buscar");
+    seen.press(b"api\r", " proj   api ×   + ");
+    seen.press(F4, "terminal F4");
+    seen.press(b"sleep 60\r", "sleep 60");
+
+    let close = seen.click_on("×");
+    let ask = seen.press(&close, "Fechar api?");
+    assert!(ask.contains("comando rodando") && ask.contains("continuar") && !ask.contains("É a última"), "{ask}");
+    // três jeitos de desistir
+    let gone = |text: &str| !text.contains("Fechar");
+    seen.press_until(ESC, "a pergunta sumir", gone);
+    for what in ["cancelar", "começou"] {
+        seen.press(&close, "Fechar api?");
+        let click = seen.click_on(what);
+        seen.press_until(&click, "a pergunta sumir", gone);
+    }
+    assert_eq!(children(&child), 3);
+
+    seen.press(&close, "Fechar api?");
+    let click = seen.click_on("fechar  │");
+    let start = Instant::now();
+    seen.press_until(&click, "a aba sumir", |text| text.starts_with(" proj ×   + "));
+    assert!(start.elapsed() < Duration::from_secs(1), "a aba esperou o harness sair");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(children(&child), 2); // ele ainda está saindo, fora da vista
+    while children(&child) > 1 {
+        assert!(start.elapsed() < Duration::from_secs(6), "ficou rodando");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let close = seen.click_on("×");
+    let ask = seen.press(&close, "É a última");
+    assert!(!ask.contains("comando rodando"), "{ask}");
+    seen.tty.write_all(ENTER).unwrap();
+    assert_eq!(seen.wait_exit(&mut child), Some(0));
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Uma aba que termina sozinha sai da linha, com a busca aberta por cima ou a pergunta de fechar.
+#[test]
+fn a_aba_termina_sozinha() {
+    let tmp = prepare("sozinha", "claude");
+    fs::create_dir(tmp.join("base/api")).unwrap();
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    let kill = |child: &Child| {
+        let pid = child.id();
+        let all = fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap();
+        let last = all.split_whitespace().last().unwrap().parse().unwrap();
+        // SAFETY: é um filho do devtator deste teste.
+        unsafe { libc::kill(last, libc::SIGKILL) };
+    };
+    let plus = seen.click_on("+ ");
+    seen.press(&plus, "digite para buscar");
+    seen.press(b"api\r", " proj   api ×   + ");
+    let close = seen.click_on("×");
+    seen.press(&close, "Fechar api?");
+    kill(&child);
+    let text = seen.press(b"", "fechou com erro");
+    assert!(!text.contains("Fechar api?"), "{text}");
+    seen.press_until(ESC, "sobrar uma", |text| text.starts_with(" proj ×   + ") && !text.contains("erro"));
+    drop(seen);
+    wait_exit(&mut child);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Cinco abas paradas não gastam processador.
+#[test]
+fn cinco_abas_paradas() {
+    let (tty, mut child, tmp) = open("cinco", &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    for n in 2..=5 {
+        let plus = seen.click_on("+ ");
+        seen.press(&plus, "digite para buscar");
+        seen.press(OPEN, &format!("proj {n} ×"));
+    }
+    assert_eq!(children(&child), 5);
+    let before = ticks(&child);
+    std::thread::sleep(Duration::from_secs(2));
+    let spent = ticks(&child) - before;
+    assert!(spent < 5, "gastou {spent} de 200 centésimos parado");
+    drop(seen);
+    wait_exit(&mut child);
     fs::remove_dir_all(&tmp).unwrap();
 }

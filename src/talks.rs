@@ -13,7 +13,7 @@ use memchr::memmem;
 use crate::{config, sys};
 
 /// Quantas conversas aparecem.
-const SHOWN: usize = 3;
+const SHOWN: usize = 5;
 /// Quantos arquivos abrir, no máximo, até achar as conversas que aparecem.
 const MAX_TRIES: usize = 20;
 /// Quanto ler do começo e do fim de cada arquivo. O resto pode ter dezenas de MB.
@@ -309,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn as_tres_ultimas_fechadas() {
+    fn as_cinco_ultimas_fechadas() {
         let tmp = std::env::temp_dir().join(format!("devtator-conversas-{}", std::process::id()));
         let base = tmp.join("www");
         fs::create_dir_all(base.join("ação/web")).unwrap();
@@ -340,7 +340,9 @@ mod tests {
         write(8, &dir, 35, "lixo \u{0} {{{".into());
         let second = write(9, &dir, 40, start(&dir) + "{\"type\":\"last-prompt\",\"lastPrompt\":\"arruma\\nisso\"}");
         let third = write(10, &base, 50, start(&base) + &title("na base"));
-        write(11, &dir, 60, start(&dir) + &title("a quarta"));
+        let fourth = write(11, &dir, 60, start(&dir) + &title("a quarta"));
+        let fifth = write(13, &dir, 70, start(&dir) + &title("a quinta"));
+        write(14, &dir, 80, start(&dir) + &title("a sexta"));
 
         // aberta: o processo deste teste, que está rodando
         let pid = std::process::id();
@@ -363,7 +365,14 @@ mod tests {
         let read = |root: &Path| read(root, &base, &|id| id == boss);
         let got = read(&tmp);
         let brief: Vec<_> = got.iter().map(|t| (t.id.as_str(), t.name.as_str(), t.dir.as_path())).collect();
-        assert_eq!(brief, [(&*first, "Nome certo", &*dir), (&*second, "arruma isso", &*dir), (&*third, "na base", &*base)]);
+        let want = [
+            (&*first, "Nome certo", &*dir),
+            (&*second, "arruma isso", &*dir),
+            (&*third, "na base", &*base),
+            (&*fourth, "a quarta", &*dir),
+            (&*fifth, "a quinta", &*dir),
+        ];
+        assert_eq!(brief, want);
 
         // o número do processo é o mesmo, mas quem está rodando é outro
         fs::write(tmp.join(format!("sessions/{pid}.json")), session(&open, "1")).unwrap();

@@ -10,7 +10,7 @@ Referências: VS Code, Claude Code, Orca e Plannotator.
 
 - Rápido: abre na hora, sem esperar.
 - Leve: binário único em Rust, poucos MB de RAM.
-- Teclado primeiro. O mouse é um atalho, nunca o único caminho.
+- Teclado primeiro. O mouse é um atalho, nunca o único caminho. Exceção: abrir e fechar abas é só com o mouse, para não tirar teclas dos programas.
 - Configuração num arquivo de texto que você edita à mão.
 
 ## Etapas
@@ -31,11 +31,13 @@ Referências: VS Code, Claude Code, Orca e Plannotator.
 14. **Temas** (atual): cada tema com versão escura e clara, pintando a tela inteira. Ver `specs/14-temas.md`.
 15. **Tela de opções** (atual): tela inteira, com uma miniatura que mostra cada mudança. Ver `specs/15-tela-de-opcoes.md`.
 16. **Gerente de sessões** (atual): uma sessão do Claude que acompanha, orienta e conecta as outras. Ver `specs/16-gerente.md`.
+17. **Abas** (atual): várias sessões na mesma janela, cada uma com os seus terminais e o seu diff. Ver `specs/17-abas.md`.
 
 ## Depois (ideias, sem compromisso)
 
 - Abrir a pasta selecionada no VS Code por um atalho.
 - Abas de terminal.
+- Nas abas das sessões: arrastar para reordenar, renomear, reabrir as da última vez e atalhos de teclado.
 - Mais de um harness configurado, com escolha na hora.
 - Editar as cores do tema dentro das opções, e depois mais opções de sessão, busca e atalhos. Ver o fim de `specs/15-tela-de-opcoes.md`.
 - O gerente também para sessões do Codex.

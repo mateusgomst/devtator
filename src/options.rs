@@ -497,7 +497,7 @@ impl Options {
     }
 
     /// Clique: na seção abre, no nome da opção escolhe, no valor muda (`‹` volta) ou edita, no ponto troca
-    /// o tema e na miniatura vai às opções daquela parte. No `‹` de cima, volta ao menu.
+    /// o tema e na miniatura vai às opções daquela parte. No `‹` de cima, sai.
     pub fn click(&mut self, at: Position, area: Rect) -> Answer {
         self.status = Status::Idle;
         let places = places(area);
@@ -807,7 +807,7 @@ impl Options {
                 if original(&self.cfg, key) != self.cfg {
                     keys.push(("r", "padrão"));
                 }
-                keys.push(("esc", "voltar"));
+                keys.push(("esc", "sair"));
                 keys
             }
         };
@@ -1063,7 +1063,7 @@ mod tests {
                 if w >= 40 && h >= 8 {
                     let page = text(&buf);
                     let at = find(&buf, 0, &format!("▌ {label}"));
-                    assert!(page.contains("esc voltar") && page.contains(SECTIONS[*section].0), "{page}");
+                    assert!(page.contains("esc sair") && page.contains(SECTIONS[*section].0), "{page}");
                     assert!(!page.contains('…') || is_text(key), "{w}x{h}: cortado\n{page}");
                     // o clique acerta a mesma linha
                     o.click(Position::new(at.x + 3, at.y), area);

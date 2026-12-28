@@ -8,7 +8,7 @@ use crate::config;
 use crate::theme::PROJECT_COLORS;
 
 const HEADER: &str = "#? Cor de cada projeto no header do devtator, de 1 a 8 (project_1 a project_8 no tema).\n\
-                      #? O devtator escreve aqui. Clicar no nome do projeto passa para a próxima.\n\n";
+                      #? O devtator escreve aqui. O botão direito na aba do projeto passa para a próxima.\n\n";
 
 fn path() -> PathBuf {
     config::dir().join("cores.toml")
