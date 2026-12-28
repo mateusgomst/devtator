@@ -26,6 +26,20 @@ jobs:
       - name: Testes
         run: cargo test --release --locked
 
+      - name: O editor instala, repete sem baixar e recusa um arquivo adulterado
+        run: |
+          cargo build --release --locked
+          export DEVTATOR_BIN=$PWD/target/release/devtator
+          sh install.sh --editor
+          test -e ~/.local/share/devtator-nvim/pronto
+          test "$(cat ~/.config/devtator/editor)" = true
+          test ! -e ~/.config/nvim
+          timeout 10 sh install.sh --editor
+          rm -rf ~/.local/share/devtator
+          sed 's/^nvim_sum=./nvim_sum=x/; s/^nvim_min=.*/nvim_min=99/' install.sh > adulterado.sh
+          if sh adulterado.sh --editor 2> erro; then echo "aceitou um arquivo adulterado"; exit 1; fi
+          grep SHA-256 erro
+
   windows:
     runs-on: windows-2025
     timeout-minutes: 20

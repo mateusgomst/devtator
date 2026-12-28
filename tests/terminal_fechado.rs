@@ -99,8 +99,11 @@ fn prepare(name: &str, harness: &str) -> PathBuf {
     for dir in ["base/proj", "devtator", "bin", "claude"] {
         fs::create_dir_all(tmp.join(dir)).unwrap();
     }
-    let config = format!("base_dir = \"{}\"\nharness = \"{harness}\"\n", tmp.join("base").display());
+    let config = format!("base_dir = \"{}\"\nharness = \"{harness}\"\neditor = true\n", tmp.join("base").display());
     fs::write(tmp.join("devtator/config.toml"), config).unwrap();
+    // a configuração da pessoa: com ela, só o Neovim precisa existir
+    fs::create_dir(tmp.join("nvim")).unwrap();
+    fs::write(tmp.join("nvim/init.lua"), "").unwrap();
     for (name, text) in [("bin/claude", CLAUDE), ("bin/nvim", NVIM)] {
         fs::write(tmp.join(name), text).unwrap();
         fs::set_permissions(tmp.join(name), fs::Permissions::from_mode(0o755)).unwrap();
@@ -144,7 +147,7 @@ fn spawn_with(tmp: &Path, args: &[&str], sighup: bool) -> (File, Child) {
         (File::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
     };
     let mut command = Command::new(env!("CARGO_BIN_EXE_devtator"));
-    command.args(args).env("XDG_CONFIG_HOME", tmp).env("SHELL", "/bin/sh").env("TERM", "xterm-256color").current_dir(tmp);
+    command.args(args).env("XDG_CONFIG_HOME", tmp).env("XDG_DATA_HOME", tmp.join("data")).env("SHELL", "/bin/sh").env("TERM", "xterm-256color").current_dir(tmp);
     let path = std::env::var("PATH").unwrap();
     command.env("PATH", format!("{}:{path}", tmp.join("bin").display())).env("CLAUDE_CONFIG_DIR", tmp.join("claude"));
     // sem tela gráfica, copiar vai para o terminal de teste, e não para a sua área de transferência
@@ -1244,5 +1247,78 @@ fn trazer_o_gerente_avisa_do_editor() {
     drop((there, here, last));
     wait_exit(&mut second);
     wait_exit(&mut third);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Desligado em options, o editor não aparece, e o F8 é de quem está com o teclado.
+#[test]
+fn editor_desligado() {
+    let tmp = prepare("editor-desligado", "cat -v");
+    let file = tmp.join("devtator/config.toml");
+    let config = fs::read_to_string(&file).unwrap();
+    fs::write(&file, config.replace("editor = true", "editor = false")).unwrap();
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    let text = seen.press(b"", " proj ×   + ");
+    assert!(text.starts_with(" proj ×   + ") && !text.contains("editor"), "{text}");
+    seen.tty.write_all(F8).unwrap();
+    seen.press(ENTER, "^[[19~");
+
+    // ligar vale na hora
+    seen.press(F2, "escolher");
+    seen.press(ENTER, "aparência");
+    seen.press(UP, "Um editor de texto");
+    seen.press(b"\x1b[C", "ligado");
+    seen.press(ESC, " editor F8   proj ×");
+    assert!(fs::read_to_string(&file).unwrap().contains("editor = true"));
+    seen.press(F8, "EDITOR em proj");
+    drop(seen);
+    wait_exit(&mut child);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Sem nada em `config.toml`, vale o que a pessoa respondeu ao instalar.
+#[test]
+fn a_resposta_da_instalacao_liga_o_editor() {
+    for (answer, on) in [("true\n", true), ("false\n", false)] {
+        let tmp = prepare(&format!("editor-resposta-{on}"), "cat");
+        let file = tmp.join("devtator/config.toml");
+        let config = fs::read_to_string(&file).unwrap();
+        fs::write(&file, config.replace("editor = true\n", "")).unwrap();
+        fs::write(tmp.join("devtator/editor"), answer).unwrap();
+        let (tty, mut child) = start(&tmp, &[OPEN], true);
+        let mut seen = Seen::new(tty);
+        let text = seen.press(b"", " proj ×   + ");
+        assert_eq!(text.contains("editor F8"), on, "{text}");
+        drop(seen);
+        wait_exit(&mut child);
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+}
+
+/// Faltando algo, o F8 diz o quê, e o Enter instala num terminal ao lado. O `curl` de mentira para a instalação no
+/// primeiro download.
+#[test]
+fn o_guia_instala_o_editor() {
+    let tmp = prepare("editor-guia", "cat");
+    fs::remove_file(tmp.join("nvim/init.lua")).unwrap();
+    for (name, text) in [("bin/nvim", "#!/bin/sh\necho NVIM v0.9.5\n"), ("bin/curl", "#!/bin/sh\nexit 7\n"), ("bin/sudo", "#!/bin/sh\nexit 1\n")] {
+        fs::write(tmp.join(name), text).unwrap();
+        fs::set_permissions(tmp.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    let guide = seen.press(F8, "Falta o LazyVim");
+    assert!(guide.contains("enter instala") && !guide.contains("o Neovim e"), "{guide}");
+    seen.press_until(ESC, "sem a caixa", |text| !text.contains("Falta o LazyVim"));
+    assert_eq!(children(&child), 1);
+    seen.press(F8, "Falta o LazyVim");
+    seen.press(ENTER, "Instalando o editor");
+    seen.press(b"", "não consegui baixar");
+    // o terminal continua, como um shell comum
+    seen.press(b"echo ainda $((40+2))\r", "ainda 42");
+    seen.press(F8, "Falta o LazyVim");
+    drop(seen);
+    wait_exit(&mut child);
     fs::remove_dir_all(&tmp).unwrap();
 }

@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/mateusgomst/devtator/main/install.s
 irm https://raw.githubusercontent.com/mateusgomst/devtator/main/install.ps1 | iex
 ```
 
-Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desinstalar e os problemas comuns estão no [guia](docs/guia.md#instalar).
+No Linux, ele pergunta se você quer também o [editor](docs/guia.md#editor). Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desinstalar e os problemas comuns estão no [guia](docs/guia.md#instalar).
 
 ## Primeiros passos
 
@@ -92,6 +92,10 @@ Digite parte do nome e o projeto aparece, mesmo que esteja dentro de outras past
 ### Abas
 
 Cada sessão fica numa aba, na cor do projeto, e continua trabalhando quando você vai para outra. O `+` abre mais uma, e o `×` pergunta antes de fechar. [Mais sobre as abas](docs/guia.md#abas).
+
+### Editor de texto
+
+`F8` troca a IA pelo Neovim, na mesma pasta e nas cores do tema, e volta sem fechar nenhum dos dois. O instalador deixa tudo pronto, com o LazyVim e os ícones, sem mexer no seu Neovim. [Mais sobre o editor](docs/guia.md#editor).
 
 ### Gerente de sessões
 
@@ -145,7 +149,7 @@ Para trocar, abra `F2` → `options` e mude o `comando`. O gerente ainda não fo
 | `F5` | Troca o teclado entre a esquerda (IA ou editor) e o terminal |
 | `F6` | Divide, copia, cola, amplia e fecha o terminal |
 | `F7` | Gerente de sessões |
-| `F8` | Troca a IA pelo editor (Neovim, com o seu LazyVim) e volta |
+| `F8` | Troca a IA pelo editor (Neovim) e volta, se ele está ligado |
 | `Shift+F3` | Escolhe a pasta do diff |
 | `Shift+F5` | Próximo terminal |
 

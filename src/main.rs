@@ -101,7 +101,7 @@ fn screen_for(config: &Config) -> Screen {
 
 impl App {
     fn new(saved: Option<Config>) -> Self {
-        let config = saved.clone().unwrap_or_default();
+        let config = saved.clone().unwrap_or_else(config::first);
         let (theme, warnings) = theme::for_config(&config);
         let screen = match saved {
             Some(_) => screen_for(&config),
@@ -159,7 +159,7 @@ impl App {
                 menu.draw(f, t, &harness_name(&self.config.harness), eye);
             } else if let Screen::Search(s) = &self.screen {
                 if let Some(owner) = s.asks() {
-                    session::draw_note(f, t, &session::elsewhere(owner), true, false);
+                    session::draw_note(f, t, "gerente", &session::elsewhere(owner), &session::BRING_KEYS);
                 }
             }
         })?;
@@ -273,6 +273,9 @@ fn real_main() -> io::Result<ExitCode> {
     }
     if let Some(code) = manager::command(&args) {
         return code.map(|code| ExitCode::from(code as u8));
+    }
+    if let Some(at) = args.iter().position(|a| a == editor::FILES_FLAG) {
+        return editor::write_files(args.get(at + 1).ok_or_else(|| io::Error::other("falta a pasta"))?.as_ref()).map(|()| ExitCode::SUCCESS);
     }
     let direct = direct(&args).map_err(io::Error::other)?;
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
