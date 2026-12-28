@@ -115,6 +115,7 @@ Numa pasta sem git, o diff abre o repositório de dentro que mudou por último. 
 | `Ctrl+S` | Salva |
 | `Ctrl+P` | Busca um arquivo pelo nome |
 | `Ctrl+B` | Mostra e esconde as pastas |
+| `Ctrl+E` | Vai para as pastas e volta ao arquivo. Com o mouse, um clique abre |
 | `Ctrl+F` | Busca no arquivo |
 | `Ctrl+Z` `Ctrl+Y` | Desfaz e refaz |
 | `Ctrl+C` `Ctrl+X` `Ctrl+V` | Copia, recorta e cola. Sem seleção, a linha inteira |

@@ -27,17 +27,32 @@ require("lazy").setup({
     { "neovim/nvim-lspconfig", opts = { servers = { lua_ls = { enabled = false } } } },
     -- estes usariam as teclas do VS Code, que estão no fim deste arquivo, para outras coisas
     { "folke/noice.nvim", keys = { { "<c-f>", false, mode = { "i", "n", "s" } }, { "<c-b>", false, mode = { "i", "n", "s" } } } },
-    { "saghen/blink.cmp", opts = { keymap = { ["<C-p>"] = false, ["<C-b>"] = false, ["<C-f>"] = false, ["<C-y>"] = false } } },
+    { "saghen/blink.cmp", opts = { keymap = { ["<C-p>"] = false, ["<C-b>"] = false, ["<C-f>"] = false, ["<C-y>"] = false, ["<C-e>"] = false } } },
     {
       "folke/snacks.nvim",
       opts = {
         picker = {
           sources = {
             explorer = {
+              actions = {
+                -- um clique abre. Soltar o mouse em outro lugar, como ao puxar a divisória, não
+                click = function(picker)
+                  local mouse = vim.fn.getmousepos()
+                  if mouse.winid == vim.api.nvim_get_current_win() and mouse.line == vim.fn.line(".") then
+                    picker:action("confirm")
+                  end
+                end,
+              },
               win = {
                 list = {
                   keys = {
+                    ["<LeftRelease>"] = { "click", mode = { "n", "i" } },
+                    ["<2-LeftMouse>"] = false,
+                    ["<c-e>"] = function()
+                      vim.cmd.wincmd("l")
+                    end,
                     ["<c-b>"] = "close",
+                    ["<c-s>"] = function() end, -- abriria o arquivo numa divisão
                     ["<c-p>"] = function()
                       LazyVim.pick("files")()
                     end,
@@ -67,9 +82,15 @@ vim.opt.relativenumber = false
 
 local function write_mode()
   vim.schedule(function()
+    local mode = vim.api.nvim_get_mode().mode
     -- só em arquivos: as pastas, a tela inicial e as janelas de aviso têm as teclas delas
-    if vim.bo.buftype == "" and vim.bo.modifiable and vim.api.nvim_get_mode().mode == "n" then
-      vim.cmd.startinsert()
+    if vim.bo.buftype == "" and vim.bo.modifiable then
+      if mode == "n" then
+        vim.cmd.startinsert()
+      end
+    -- quem vem de um arquivo chega escrevendo, e ali as teclas não fariam nada. O campo de uma busca é `prompt`
+    elseif vim.bo.buftype ~= "prompt" and mode:find("^[isS]") then
+      vim.cmd.stopinsert()
     end
   end)
 end
@@ -89,7 +110,16 @@ local function vscode_keys()
   map({ "n", "i", "x", "s" }, "<C-p>", open(LazyVim.pick("files")), "Buscar arquivo")
   map({ "n", "i", "x", "s" }, "<C-b>", open(function()
     Snacks.explorer()
+    vim.defer_fn(write_mode, 50) -- ao esconder, o explorer sai do modo de escrita
   end), "Mostrar ou esconder as pastas")
+  map({ "n", "i", "x", "s" }, "<C-e>", open(function()
+    local folders = Snacks.picker.get({ source = "explorer" })[1]
+    if folders then
+      folders:focus("list")
+    else
+      Snacks.explorer()
+    end
+  end), "Ir para as pastas")
   map({ "n", "i", "x", "s" }, "<C-f>", open(function()
     Snacks.picker.lines()
   end), "Buscar no arquivo")
@@ -119,6 +149,12 @@ local function vscode_keys()
   for key, to in pairs({ Down = "+1", Up = "-2" }) do
     map({ "n", "i" }, "<A-" .. key .. ">", "<cmd>silent! move " .. to .. "<cr>", "Mover a linha")
   end
+  -- clicar nas pastas sai do modo de escrita antes: nele, elas não entendem o clique nem as teclas
+  vim.keymap.set({ "i", "s" }, "<LeftMouse>", function()
+    local win = vim.fn.getmousepos().winid
+    local file = win == 0 or vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ""
+    return file and "<LeftMouse>" or "<Esc><LeftMouse>"
+  end, { expr = true, desc = "Clicar" })
   vim.keymap.set("n", "<LeftRelease>", function()
     write_mode()
     return "<LeftRelease>"

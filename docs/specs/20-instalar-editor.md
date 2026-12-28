@@ -53,6 +53,7 @@ Instalando o editor
 
 - Entrar num arquivo já deixa escrever: pelas pastas, pela busca ou com um clique. As pastas e as janelas de busca têm as teclas delas.
 - `Ctrl+S`, `Ctrl+P`, `Ctrl+B`, `Ctrl+F`, `Ctrl+Z`, `Ctrl+Y`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`, `Ctrl+/`, `Shift` + setas e `Alt` + setas fazem o mesmo que lá. A lista está em `docs/guia.md`.
+- `Ctrl+E` vai para as pastas e volta. Um clique numa pasta ou num arquivo abre.
 - `Esc` continua levando aos comandos do Vim.
 - Fica em `editor/init.lua`, então só vale no LazyVim do devtator. Quem tem a sua configuração não perde as suas teclas.
 - `Ctrl+W` não fecha o arquivo: no Vim ele comanda as janelas, e alguns terminais usam para apagar a palavra.

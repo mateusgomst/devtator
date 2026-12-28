@@ -102,7 +102,7 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Cor do projeto</td><td>Cada projeto ganha uma cor na primeira vez e fica com ela em qualquer janela. O botão direito numa aba troca.</td></tr>
 <tr><td>editor</td><td>Clique ou <b>F8</b>: o LazyVim aparece no lugar do Claude, na mesma pasta e no mesmo espaço. De novo, o Claude volta. Os dois continuam abertos: o arquivo, o cursor e o texto não salvo ficam como estavam. Cada aba tem o seu. <b>:q</b> fecha.</td></tr>
 <tr><td>Pastas do editor</td><td>Ele já abre com as pastas à vista e o teclado nelas: <b>↑ ↓</b> escolhe, <b>Enter</b> abre o arquivo ou a pasta e <b>/</b> busca. <b>Ctrl+B</b> esconde e mostra. <b>Ctrl+l</b> vai para o código e <b>Ctrl+h</b> volta. O desenho é o do LazyVim. Os ícones pedem uma Nerd Font no terminal.</td></tr>
-<tr><td>Teclas do editor</td><td>O arquivo abre pronto para escrever, com as teclas do VS Code: <b>Ctrl+S</b> salva, <b>Ctrl+P</b> busca arquivo, <b>Ctrl+B</b> mostra as pastas, <b>Ctrl+F</b> busca no arquivo e <b>Ctrl+Z</b> desfaz. <b>Esc</b> leva aos comandos do Vim. Vale no LazyVim que o devtator instala: com o seu, as teclas são as suas.</td></tr>
+<tr><td>Teclas do editor</td><td>O arquivo abre pronto para escrever, com as teclas do VS Code: <b>Ctrl+S</b> salva, <b>Ctrl+P</b> busca arquivo, <b>Ctrl+B</b> mostra as pastas, <b>Ctrl+E</b> vai até elas, <b>Ctrl+F</b> busca no arquivo e <b>Ctrl+Z</b> desfaz. <b>Esc</b> leva aos comandos do Vim. Vale no LazyVim que o devtator instala: com o seu, as teclas são as suas.</td></tr>
 <tr><td>Cores do editor</td><td>As do tema do devtator, as mesmas do diff. Só valem dentro dele: o seu Neovim fora daqui não muda.</td></tr>
 <tr><td>Sair com o editor aberto</td><td>O <b>quit</b> e o <b>×</b> da aba avisam antes que o texto não salvo se perde.</td></tr>
 <tr><td>Ligar o editor</td><td>A opção <b>editor</b>, em options. Desligada, o botão some e o <b>F8</b> vai para o Claude. O instalador do Linux pergunta e já deixa ligado.</td></tr>
@@ -595,6 +595,7 @@ function vkey(n){
   if(n===':'&&!nv.ins){nv.cmd='';return draw()}
   if(n==='^S'){const b=aberto();if(b){b.dirty=false;nv.msg='"'+FILES[b.i].n+'" '+b.L.length+'L written'}return draw()}
   if(n==='^B'){showTree();nv.find=false;return draw()}
+  if(n==='^E'){if(!nv.tree)showTree();else nv.side=!nv.side||!aberto();nv.find=false;return draw()}
   if(n==='^P'){if(!nv.tree)showTree();nv.side=nv.find=true;nv.q='';return draw()}
   if(n==='^Z'){const b=aberto(),o=b?.undo.pop();if(o)Object.assign(b,o);return draw()}
   if(nv.find&&nv.side&&nv.tree){
@@ -1269,7 +1270,7 @@ function go(s){scene=s;menu=null;k=0;adding=asking=falta=false;if(s==='claude'&&
 const NAV=['F2','F3','F4','F5','F6','F7','F8','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
 cv.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key==='c'&&scene==='claude'&&!menu&&typing()){e.preventDefault();return key('^C')}
-  if(e.ctrlKey&&'hlspbz'.includes(e.key)&&inC()&&focus==='claude'&&seesEd()){e.preventDefault();return key('^'+e.key.toUpperCase())}
+  if(e.ctrlKey&&'hlspbze'.includes(e.key)&&inC()&&focus==='claude'&&seesEd()){e.preventDefault();return key('^'+e.key.toUpperCase())}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const tab=e.key==='Tab'&&!e.shiftKey&&!menu&&(dp?rest():scene==='inicio'&&field===0&&ghost())||e.key==='Tab'&&menu==='options'; // só prende o Tab quando ele faz algo
   if(NAV.includes(e.key)||e.key.length===1||tab){e.preventDefault();key(e.shiftKey&&['F3','F5','Tab'].includes(e.key)?'S-'+e.key:e.key)}
