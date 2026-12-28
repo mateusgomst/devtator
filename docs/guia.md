@@ -108,7 +108,24 @@ Numa pasta sem git, o diff abre o repositório de dentro que mudou por último. 
 | Ícones | Uma fonte só com os símbolos. O terminal procura nela o que falta na sua, que continua a mesma. Feche e abra o terminal depois |
 | `git`, `gcc`, `ripgrep` e `xz` | Pelo `apt`, só os que faltam. Em outras distros, o script diz quais são |
 
-**Quem já usa o Neovim** continua com a sua configuração: se existe `~/.config/nvim`, é ela que abre, e o LazyVim não é instalado. Para ter a sua própria, crie essa pasta. As mudanças feitas em `~/.config/devtator-nvim` se perdem ao atualizar.
+**Teclas.** Com o LazyVim do devtator, o arquivo já abre pronto para escrever, com as teclas do VS Code:
+
+| | |
+|---|---|
+| `Ctrl+S` | Salva |
+| `Ctrl+P` | Busca um arquivo pelo nome |
+| `Ctrl+B` | Mostra e esconde as pastas |
+| `Ctrl+F` | Busca no arquivo |
+| `Ctrl+Z` `Ctrl+Y` | Desfaz e refaz |
+| `Ctrl+C` `Ctrl+X` `Ctrl+V` | Copia, recorta e cola. Sem seleção, a linha inteira |
+| `Ctrl+A` | Seleciona tudo |
+| `Shift` + setas | Seleciona |
+| `Ctrl+/` | Comenta a linha |
+| `Alt+↑` `Alt+↓` | Move a linha |
+
+`Esc` leva aos comandos do Vim, como `:q`, que fecha o editor. Um clique ou `i` volta a escrever.
+
+**Quem já usa o Neovim** continua com a sua configuração e as suas teclas: se existe `~/.config/nvim`, é ela que abre, e o LazyVim não é instalado. Para ter a sua própria, crie essa pasta. As mudanças feitas em `~/.config/devtator-nvim` se perdem ao atualizar.
 
 **No Windows**, instale à mão, com `winget install Neovim.Neovim`, e ligue em `options`.
 

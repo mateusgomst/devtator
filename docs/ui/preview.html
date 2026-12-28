@@ -101,7 +101,8 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Uso do Claude</td><td>A linha embaixo da caixa de texto. <b>contexto</b> é o quanto a conversa já encheu, até o ponto em que o Claude compacta. <b>5h</b> e <b>7d</b> são o quanto já foi de cada limite do plano, com a hora em que zera. No <b>5h</b>, o tempo que falta diminui sozinho. O número é verde, fica amarelo a partir de 75% e vermelho a partir de 90%: veja em <b>Limite apertando</b>. Em espaço estreito, o texto encurta. Quem já tem uma status line no Claude continua com a sua.</td></tr>
 <tr><td>Cor do projeto</td><td>Cada projeto ganha uma cor na primeira vez e fica com ela em qualquer janela. O botão direito numa aba troca.</td></tr>
 <tr><td>editor</td><td>Clique ou <b>F8</b>: o LazyVim aparece no lugar do Claude, na mesma pasta e no mesmo espaço. De novo, o Claude volta. Os dois continuam abertos: o arquivo, o cursor e o texto não salvo ficam como estavam. Cada aba tem o seu. <b>:q</b> fecha.</td></tr>
-<tr><td>Pastas do editor</td><td>Ele já abre com as pastas à vista e o teclado nelas: <b>↑ ↓</b> escolhe, <b>Enter</b> abre o arquivo ou a pasta e <b>/</b> busca. <b>Espaço</b> e depois <b>e</b> esconde e mostra. <b>Ctrl+l</b> vai para o código e <b>Ctrl+h</b> volta. O desenho é o do LazyVim. Os ícones pedem uma Nerd Font no terminal.</td></tr>
+<tr><td>Pastas do editor</td><td>Ele já abre com as pastas à vista e o teclado nelas: <b>↑ ↓</b> escolhe, <b>Enter</b> abre o arquivo ou a pasta e <b>/</b> busca. <b>Ctrl+B</b> esconde e mostra. <b>Ctrl+l</b> vai para o código e <b>Ctrl+h</b> volta. O desenho é o do LazyVim. Os ícones pedem uma Nerd Font no terminal.</td></tr>
+<tr><td>Teclas do editor</td><td>O arquivo abre pronto para escrever, com as teclas do VS Code: <b>Ctrl+S</b> salva, <b>Ctrl+P</b> busca arquivo, <b>Ctrl+B</b> mostra as pastas, <b>Ctrl+F</b> busca no arquivo e <b>Ctrl+Z</b> desfaz. <b>Esc</b> leva aos comandos do Vim. Vale no LazyVim que o devtator instala: com o seu, as teclas são as suas.</td></tr>
 <tr><td>Cores do editor</td><td>As do tema do devtator, as mesmas do diff. Só valem dentro dele: o seu Neovim fora daqui não muda.</td></tr>
 <tr><td>Sair com o editor aberto</td><td>O <b>quit</b> e o <b>×</b> da aba avisam antes que o texto não salvo se perde.</td></tr>
 <tr><td>Ligar o editor</td><td>A opção <b>editor</b>, em options. Desligada, o botão some e o <b>F8</b> vai para o Claude. O instalador do Linux pergunta e já deixa ligado.</td></tr>
@@ -545,16 +546,16 @@ function f8(){
     if(!wide())diff=false; // em tela estreita, o diff cobria este lado
     if(nonvim&&!nv){falta=true;say.textContent=''}
     else{const novo=!nv;nv??={bufs:[],cur:-1,tree:true,side:true,sel:0,ttop:0,q:'',find:false,shut:new Set(DIRS),cmd:null,ins:false,msg:'',lead:false};lft=true;
-      say.textContent=novo?'O LazyVim abriu com as pastas à vista. ↑↓ escolhe, Enter abre, / busca, Espaço e depois e esconde.':'O editor voltou como estava. F8 volta ao Claude.'}
+      say.textContent=novo?'O LazyVim abriu com as pastas à vista. ↑↓ escolhe, Enter abre, Ctrl+P busca, Ctrl+B esconde.':'O editor voltou como estava. F8 volta ao Claude.'}
   }
   focus='claude';draw();
 }
 function openFile(i){
   let n=nv.bufs.findIndex(b=>b.i===i);
   if(n<0){n=nv.bufs.length;nv.bufs.push({i,L:load(FILES[i]).rows.filter(r=>r.k!=='-').map(r=>r.t),y:0,x:0,top:0,dx:0,dirty:false,undo:[]})}
-  nv.cur=n;nv.ins=false;nv.side=false;nv.find=false;nv.q='';focus='claude';
+  nv.cur=n;nv.ins=true;nv.side=false;nv.find=false;nv.q='';focus='claude';
   DIRS.forEach(d=>{if(FILES[i].n.startsWith(d+'/'))nv.shut.delete(d)});nv.sel=nodes().findIndex(o=>o.i===i);
-  say.textContent='i escreve, Esc para, :w salva e :q fecha. Escreva algo e aperte F8 duas vezes: continua lá.';
+  say.textContent='Já é só escrever. Ctrl+S salva, Ctrl+P busca arquivo e Ctrl+B mostra as pastas. F8 volta ao Claude.';
 }
 // as pastas e os arquivos à vista, como no explorer do LazyVim: pastas antes, com as linhas da árvore.
 // {t: nome, g: linhas, k: pasta, i: arquivo, up: linha de quem está em cima}
@@ -592,6 +593,10 @@ function vkey(n){
     return draw();
   }
   if(n===':'&&!nv.ins){nv.cmd='';return draw()}
+  if(n==='^S'){const b=aberto();if(b){b.dirty=false;nv.msg='"'+FILES[b.i].n+'" '+b.L.length+'L written'}return draw()}
+  if(n==='^B'){showTree();nv.find=false;return draw()}
+  if(n==='^P'){if(!nv.tree)showTree();nv.side=nv.find=true;nv.q='';return draw()}
+  if(n==='^Z'){const b=aberto(),o=b?.undo.pop();if(o)Object.assign(b,o);return draw()}
   if(nv.find&&nv.side&&nv.tree){
     if(n==='Escape')nv.find=false;
     else if(n==='Enter'){const N=nodes(),j=N.findIndex((o,j)=>j>=nv.sel&&o.i!==undefined);if(j>=0)openNode(j)}
@@ -625,6 +630,7 @@ function vkey(n){
   const l=()=>b.L[b.y];
   if(n==='ArrowDown')b.y++;else if(n==='ArrowUp')b.y--;else if(n==='ArrowLeft')b.x--;else if(n==='ArrowRight')b.x++;
   else if(nv.ins){
+    if(n!=='Escape'&&(n.length===1||n==='Enter'||n==='Backspace'))save();
     if(n==='Escape'){nv.ins=false;b.x--}
     else if(n==='Enter'){b.L.splice(b.y,1,l().slice(0,b.x),l().slice(b.x));b.y++;b.x=0;b.dirty=true}
     else if(n==='Backspace'){
@@ -698,7 +704,7 @@ function vim(w){
     for(let j=0;j<H;j++){
       const i=b.top+j,y=2+j;if(i>=b.L.length){put(x0+3,y,'~',TN.dim);continue}
       const on=i===b.y;if(on&&!nv.side)fill(x0,y,w-x0,TN.line);
-      put(x0,y,String(on?i+1:Math.abs(i-b.y)).padStart(4),on?ACC:TN.dim,{w:on});
+      put(x0,y,String(i+1).padStart(4),on?ACC:TN.dim,{w:on});
       let px=X-b.dx;L0=X;for(const [t,c] of P[i]||[]){put(px,y,t,c);px+=t.length}L0=0;
     }
     hits.push([2,2+H,p=>{focus='claude';nv.side=false;b.y=Math.min(b.L.length-1,b.top+p.y-2);b.x=Math.max(0,Math.min(b.L[b.y].length-(nv.ins?0:1),b.dx+p.x-X));draw()},x0,w,'area']);
@@ -718,7 +724,7 @@ function vim(w){
 // o que falta para o editor abrir
 function instala(){
   falta=false;raise();if(term||tl.length)splitT(false);term=true;focus='term';busy=2;const id=now;
-  const L=['Instalando o editor','  Neovim 0.13.0','  ícones','  LazyVim e plugins (leva um ou dois minutos)','Editor pronto. No devtator, é o F8'];
+  const L=['Instalando o editor','  ✓ Neovim 0.13.0','  ✓ Ícones','  ✓ LazyVim e plugins','Editor instalado. No devtator, abra com F8.'];
   say.textContent='No devtator, leva um ou dois minutos.';
   const passo=()=>{const t=leaves(tree).includes(id)&&st(id);if(!t)return;t.tl.push(['',L.shift(),FG]);if(L.length)setTimeout(passo,700);else{if(id===now)busy=0;else OFF[id].busy=0;nonvim=false;document.getElementById('k-no').setAttribute('aria-pressed',false);say.textContent='Pronto. F8 abre o editor.'}draw()};
   passo();
@@ -1263,7 +1269,7 @@ function go(s){scene=s;menu=null;k=0;adding=asking=falta=false;if(s==='claude'&&
 const NAV=['F2','F3','F4','F5','F6','F7','F8','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
 cv.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key==='c'&&scene==='claude'&&!menu&&typing()){e.preventDefault();return key('^C')}
-  if(e.ctrlKey&&(e.key==='h'||e.key==='l')&&inC()&&focus==='claude'&&seesEd()){e.preventDefault();return key('^'+e.key.toUpperCase())}
+  if(e.ctrlKey&&'hlspbz'.includes(e.key)&&inC()&&focus==='claude'&&seesEd()){e.preventDefault();return key('^'+e.key.toUpperCase())}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const tab=e.key==='Tab'&&!e.shiftKey&&!menu&&(dp?rest():scene==='inicio'&&field===0&&ghost())||e.key==='Tab'&&menu==='options'; // só prende o Tab quando ele faz algo
   if(NAV.includes(e.key)||e.key.length===1||tab){e.preventDefault();key(e.shiftKey&&['F3','F5','Tab'].includes(e.key)?'S-'+e.key:e.key)}

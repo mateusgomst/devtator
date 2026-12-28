@@ -9,8 +9,24 @@ O `F8` funciona sem a pessoa instalar nada à mão. Antes, ela precisava de um N
 ## A pergunta
 
 ```
-Quer o editor de texto integrado (F8)? É o Neovim com o LazyVim, e baixa uns 200 MB. [S/n]
+Instalando o devtator
+  ✓ devtator 0.10.0 instalado
+
+Editor de texto integrado
+  Edite os arquivos do projeto sem sair do devtator, com a tecla F8.
+  Inclui o Neovim, o LazyVim e os ícones: cerca de 200 MB.
+  Se você já usa o Neovim, a sua configuração não é alterada.
+
+  Deseja instalar o editor? [S/n]
+
+Instalando o editor
+  ✓ Pacotes do sistema
+  ✓ Neovim 0.13.0
+  ⠹ Ícones  ███████░░░░░ 58%
 ```
+
+- Cada etapa mostra o andamento: a barra do download, quantos plugins chegaram e quantas linguagens estão prontas. Ao terminar, vira uma linha com `✓`. Fora de um terminal, aparece só essa linha.
+- A senha do `sudo` é pedida antes da etapa, com o motivo.
 
 - O `install.sh` pergunta depois de instalar o devtator. Se o editor falha, o devtator continua instalado.
 - A resposta vem de `/dev/tty`, porque num `curl | sh` a entrada é o próprio script. Sem terminal, não pergunta nem instala.
@@ -32,6 +48,14 @@ Quer o editor de texto integrado (F8)? É o Neovim com o LazyVim, e baixa uns 20
 - Os arquivos de `editor/` vão dentro do programa (`--arquivos-do-editor`), e o `install.sh` também. O que se instala é sempre da versão do devtator que está ali. O script não oferece o editor a uma versão que não tem isso.
 - As cores de código das linguagens do diff são compiladas na instalação. Sem compilador, ficam só as que vêm com o Neovim.
 - A marca `~/.local/share/devtator-nvim/pronto` só existe com tudo no lugar. Sem ela, o devtator não usa a pasta, e a próxima instalação recomeça do zero.
+
+## Como no VS Code
+
+- Entrar num arquivo já deixa escrever: pelas pastas, pela busca ou com um clique. As pastas e as janelas de busca têm as teclas delas.
+- `Ctrl+S`, `Ctrl+P`, `Ctrl+B`, `Ctrl+F`, `Ctrl+Z`, `Ctrl+Y`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`, `Ctrl+/`, `Shift` + setas e `Alt` + setas fazem o mesmo que lá. A lista está em `docs/guia.md`.
+- `Esc` continua levando aos comandos do Vim.
+- Fica em `editor/init.lua`, então só vale no LazyVim do devtator. Quem tem a sua configuração não perde as suas teclas.
+- `Ctrl+W` não fecha o arquivo: no Vim ele comanda as janelas, e alguns terminais usam para apagar a palavra.
 
 ## No devtator
 
@@ -55,4 +79,5 @@ Quer o editor de texto integrado (F8)? É o Neovim com o LazyVim, e baixa uns 20
 - [x] Arquivo que não confere com o SHA-256 não é instalado.
 - [x] O editor instalado abre com as pastas, os ícones e as cores de código.
 - [x] Desligado, `F8` chega ao harness. Ligar vale na hora.
+- [x] As teclas do VS Code funcionam no editor instalado, abrindo pelas pastas, pela busca e com o mouse.
 - [ ] Os ícones aparecem num terminal sem Nerd Font, visto na tela.

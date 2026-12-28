@@ -86,7 +86,7 @@ Um tema define 10 cores por versão: `bg`, `fg`, `accent`, `red`, `green`, `yell
 
 | Versão | Mudança |
 |---|---|
-| v35 | Opção `editor`, na seção harness. Desligada, o botão some e o `F8` é do harness. Se falta algo para abrir, a caixa diz o quê, e `Enter` instala num terminal ao lado |
+| v35 | Opção `editor`, na seção harness. Desligada, o botão some e o `F8` é do harness. Se falta algo para abrir, a caixa diz o quê, e `Enter` instala num terminal ao lado. No LazyVim do devtator, o arquivo abre pronto para escrever, com as teclas do VS Code |
 | v34 | Trazer o gerente de outro terminal avisa quando há um editor aberto lá. Na busca, a caixa pergunta antes. `quit` com várias sessões e um editor aberto avisa das duas coisas |
 | v33 | Editor no lugar do harness (`F8`), um por aba, com o botão no canto superior esquerdo, as cores do tema e as pastas à vista. `quit` e o `×` avisam se ele estiver aberto. Os avisos que não são do gerente ganham o título `aviso` |
 | v32 | Abas: várias sessões na mesma janela, cada uma sempre na cor do projeto, com `+` para abrir e `×` para fechar, que pergunta antes. O gerente, depois de aberto, é a primeira aba, e o botão `gerente F7` aparece sempre. As conversas recentes passam de 3 para 5. `Esc` em options e help sai do menu inteiro, em vez de voltar a ele |
