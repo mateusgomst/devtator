@@ -32,6 +32,7 @@ Referências: VS Code, Claude Code, Orca e Plannotator.
 15. **Tela de opções** (atual): tela inteira, com uma miniatura que mostra cada mudança. Ver `specs/15-tela-de-opcoes.md`.
 16. **Gerente de sessões** (atual): uma sessão do Claude que acompanha, orienta e conecta as outras. Ver `specs/16-gerente.md`.
 17. **Abas** (atual): várias sessões na mesma janela, cada uma com os seus terminais e o seu diff. Ver `specs/17-abas.md`.
+18. **Abrir direto**: outro programa escolhe a pasta e o comando, e a busca não aparece. Ver `specs/18-abrir-direto.md`.
 19. **Editor** (atual): o Neovim, com o LazyVim de quem usa, no lugar do harness. Ver `specs/19-editor.md`.
 
 ## Depois (ideias, sem compromisso)

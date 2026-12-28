@@ -15,12 +15,28 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-8a8e96" alt="Licença MIT"></a>
 </p>
 
+<p align="center">
+  <a href="#instalar">Instalar</a> ·
+  <a href="#primeiros-passos">Primeiros passos</a> ·
+  <a href="#recursos">Recursos</a> ·
+  <a href="#teclas">Teclas</a> ·
+  <a href="docs/guia.md">Guia completo</a>
+</p>
+
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/img/claro.png">
   <img src="docs/img/sessao.png" alt="Sessão do devtator: as abas em cima, o Claude Code à esquerda, o git diff e o terminal à direita">
 </picture>
 
-Funciona com o **Claude Code**, o **Codex**, o **Kiro** ou qualquer outro comando de terminal.
+## Em resumo
+
+- **Abra qualquer projeto em segundos:** digite `dev`, parte do nome e `Enter`.
+- **Veja o que a IA mudou:** o git diff fica ao lado da conversa, com o trecho exato em destaque.
+- **Trabalhe em vários projetos na mesma janela:** cada aba tem a sua IA, os seus terminais e o seu diff.
+- **Saiba qual sessão espera por você:** o gerente acompanha todas as conversas do Claude Code e leva recados entre elas.
+- **Sem peso:** um binário de menos de 3 MB, que abre em milissegundos e usa cerca de 7 MB de memória com 5 abas, fora a IA.
+
+Funciona com o **Claude Code**, o **Codex**, o **Kiro** ou [qualquer outro comando de terminal](#com-qual-ia-funciona).
 
 ## Por que existe
 
@@ -42,21 +58,81 @@ irm https://raw.githubusercontent.com/mateusgomst/devtator/main/install.ps1 | ie
 
 Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desinstalar e os problemas comuns estão no [guia](docs/guia.md#instalar).
 
+## Primeiros passos
+
+1. Rode `dev`. Na primeira vez, ele pergunta onde ficam os seus projetos e qual IA você usa.
+2. Digite parte do nome do projeto e aperte `Enter`. A IA abre na pasta dele.
+3. Peça uma mudança e aperte `F3` para ver o diff. `F4` abre um terminal ao lado.
+4. Clique no `+`, em cima, para abrir outro projeto sem fechar este.
+
+Da próxima vez, `dev` e `Enter` voltam para a sua última conversa do Claude Code. A IA pede permissão antes de agir, e isso [pode ser mudado](docs/guia.md#configurar).
+
 ## Recursos
 
-- **Rápido e leve:** abre em milissegundos e usa cerca de 5 MB de memória, fora a IA. É um binário só, de menos de 3 MB.
-- **Busca:** digite parte do nome e abra o projeto, mesmo que ele esteja dentro de outras pastas.
-- **Abas:** várias sessões na mesma janela, cada uma com os seus terminais e o seu diff.
-- **Conversas recentes:** volte para uma conversa do Claude Code com um `Enter`.
-- **Git diff ao lado:** veja o que a IA mudou, com o código colorido e o trecho exato em destaque.
-- **Terminais divididos:** o seu shell na pasta do projeto, quantos precisar.
-- **Uso do Claude à vista:** o contexto da conversa e os limites do plano, com a hora em que zeram.
-- **[Gerente de sessões](docs/guia.md#gerente-de-sessões):** com várias conversas do Claude Code abertas, veja o que cada uma faz, quanto falta e qual espera por você.
-- **Temas:** seis, em versão escura e clara, que pintam a tela inteira.
+### Busca e conversas recentes
 
-| Busca | Terminais divididos |
-|---|---|
-| ![Busca com as últimas conversas e a lista de projetos](docs/img/busca.png) | ![Terminais divididos ao lado do Claude, com o menu do terminal aberto](docs/img/dividir.png) |
+Digite parte do nome e o projeto aparece, mesmo que esteja dentro de outras pastas. Em cima da lista ficam as 5 últimas conversas do Claude Code, com o nome, a pasta e há quanto tempo você mexeu nelas. Elas voltam mesmo depois de fechar a janela ou desligar a máquina.
+
+![Busca com as últimas conversas e a lista de projetos](docs/img/busca.png)
+
+### Git diff ao lado
+
+`F3` mostra os arquivos que mudaram e, embaixo, o arquivo escolhido inteiro, com as mudanças no lugar delas.
+
+- O código sai colorido em 13 linguagens, e o pedaço exato que mudou fica mais forte.
+- O antigo e o novo podem ficar em sequência ou lado a lado.
+- Se a pasta tem vários repositórios dentro, `Shift+F3` escolhe de qual ver o diff.
+
+### Terminais divididos
+
+`F4` abre o seu shell na pasta do projeto. Divida na vertical ou na horizontal, quantas vezes couber: um para o servidor, outro para os testes. Arrastar o mouse seleciona e copia. O botão direito, ou `F6`, abre o menu.
+
+![Terminais divididos ao lado do Claude, com o menu do terminal aberto](docs/img/dividir.png)
+
+### Abas
+
+Cada sessão fica numa aba, na cor do projeto, e continua trabalhando quando você vai para outra. O `+` abre mais uma, e o `×` pergunta antes de fechar. [Mais sobre as abas](docs/guia.md#abas).
+
+### Gerente de sessões
+
+Com várias conversas do Claude Code abertas, é fácil perder de vista qual terminou e qual parou numa pergunta. O gerente é uma sessão a mais, que acompanha as outras: `F7` mostra o que cada uma faz, quantas etapas faltam e qual espera por você.
+
+![Gerente: a conversa com ele à esquerda e as sessões abertas à direita, com estado, etapas e próxima ação](docs/img/gerente.png)
+
+- **Peça a ele:** "peça para a loja parar depois dos testes" ou "avise a API que o contrato mudou".
+- **Ele avisa** quando duas sessões mexem no mesmo arquivo e decide qual segue.
+- **Ele não edita** os seus projetos nem encerra sessões, e é instruído a perguntar antes de mudar um objetivo ou mandar fazer commit.
+
+Ele é uma sessão do Claude, então usa o seu plano. [Como ele funciona](docs/guia.md#gerente-de-sessões).
+
+### Uso do Claude à vista
+
+Embaixo da caixa de texto ficam o contexto da conversa e os limites de 5 horas e de 7 dias, com a hora em que cada um zera. A porcentagem fica amarela a partir de 75% e vermelha a partir de 90%.
+
+### Temas
+
+São seis: `devtator`, `brasa`, `floresta`, `oceano`, `meia-noite` e `terminal`, que usa as cores do seu. Os outros cinco têm versão escura e clara e pintam a tela inteira. Você também pode [criar o seu](docs/guia.md#configurar).
+
+![Tema brasa na versão clara](docs/img/claro.png)
+
+### Abrir direto
+
+Um atalho, um script ou outro programa pode abrir o devtator já no projeto, sem passar pela busca:
+
+```sh
+devtator --abrir ~/projetos/loja --com 'codex --yolo'
+```
+
+## Com qual IA funciona
+
+| | Claude Code | Codex, Kiro e outros comandos |
+|---|:---:|:---:|
+| Busca, abas, git diff, terminais e temas | ✓ | ✓ |
+| Conversas recentes | ✓ | |
+| Uso do plano e do contexto | ✓ | |
+| Gerente de sessões | ✓ | |
+
+Para trocar, abra `F2` → `options` e mude o `comando`. O gerente ainda não foi testado no Windows.
 
 ## Teclas
 
@@ -70,6 +146,8 @@ Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desi
 | `F6` | Divide, copia, cola, amplia e fecha o terminal |
 | `F7` | Gerente de sessões |
 | `F8` | Troca a IA pelo editor (Neovim, com o seu LazyVim) e volta |
+| `Shift+F3` | Escolhe a pasta do diff |
+| `Shift+F5` | Próximo terminal |
 
 O mouse também funciona. A lista completa e as opções estão no [guia](docs/guia.md#teclas).
 
