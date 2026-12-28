@@ -63,7 +63,7 @@ As automáticas (`claude -p`) são só para leitura.
 
 - Vale para a pasta em que foi aberto e tudo o que está dentro.
 - Cada sessão tem um gerente só: o da pasta mais próxima dela.
-- Pedir o gerente de uma pasta que já tem um leva ao que existe. Se ele está em outro terminal, `Enter` traz a conversa para cá, e lá ela fecha. Uma resposta em andamento é interrompida.
+- Pedir o gerente de uma pasta que já tem um leva ao que existe. Se ele está em outro terminal, `Enter` traz a conversa para cá, e lá ela fecha. Uma resposta em andamento é interrompida. Com um editor aberto lá, uma caixa avisa antes.
 - Pedir o de `/var/www` quando já existe o de `/var/www/loja` abre o de cima, sem tirar as sessões do de baixo: elas aparecem como `com o gerente de loja`, só para leitura. Quando o de baixo fecha, passam para o de cima, com objetivo e etapas guardados.
 
 ## Como funciona

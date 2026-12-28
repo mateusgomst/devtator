@@ -155,8 +155,12 @@ impl App {
                 }
             }
             if let Some(menu) = menu {
-                t.dim(buf);
+                t.dim(f.buffer_mut());
                 menu.draw(f, t, &harness_name(&self.config.harness), eye);
+            } else if let Screen::Search(s) = &self.screen {
+                if let Some(owner) = s.asks() {
+                    session::draw_note(f, t, &session::elsewhere(owner), true, false);
+                }
             }
         })?;
         Ok(())

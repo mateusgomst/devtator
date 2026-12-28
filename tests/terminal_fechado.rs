@@ -1194,3 +1194,50 @@ fn com_o_editor_aberto() {
     }
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+/// Trazer o gerente fecha o editor que está na sala dele. Quem pede confirma antes, na busca e num projeto.
+#[test]
+fn trazer_o_gerente_avisa_do_editor() {
+    let tmp = prepare("traz-editor", "claude");
+    let (tty, mut first) = start(&tmp, &[], true);
+    let mut there = Seen::new(tty);
+    there.press(F7, "começou ");
+    there.press(F8, "EDITOR em base");
+    let pid = fs::read_to_string(tmp.join("nvim.pid")).unwrap();
+
+    // da busca: nem outra tecla nem Esc fecham ele
+    let (tty, mut second) = start(&tmp, &[], true);
+    let mut here = Seen::new(tty);
+    here.press(F7, "texto não salvo");
+    here.press(b"x", "texto não salvo");
+    here.press_until(ESC, "sem a caixa", |text| !text.contains("texto não salvo") && !text.contains("x█"));
+
+    // de um projeto
+    here.press(b"proj", "proj█");
+    here.press(ENTER, "terminal F4");
+    here.press(F7, "texto não salvo");
+    here.press(ESC, "terminal F4");
+    std::thread::sleep(Duration::from_millis(1500)); // mais que uma olhada da thread de lá
+    assert!(alive(pid.trim()) && first.try_wait().unwrap().is_none(), "desistir fechou o editor");
+
+    // Enter traz, e aí ele fecha
+    here.press(F7, "texto não salvo");
+    here.press(ENTER, "continuou ");
+    assert_eq!(wait_exit(&mut first), Some(0));
+    assert!(!alive(pid.trim()));
+
+    // sem editor lá, a busca traz direto, como antes. O aviso some quando o editor fecha
+    here.press(F8, "EDITOR em base");
+    here.press(CTRL_D, "continuou ");
+    let (tty, mut third) = start(&tmp, &[], true);
+    let mut last = Seen::new(tty);
+    last.press(b"", "gerente  aberto em outro terminal");
+    last.press_until(F7, "o gerente chegar", |text| {
+        assert!(!text.contains("texto não salvo"), "{text}");
+        text.contains("sessões F3")
+    });
+    drop((there, here, last));
+    wait_exit(&mut second);
+    wait_exit(&mut third);
+    fs::remove_dir_all(&tmp).unwrap();
+}

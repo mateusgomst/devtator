@@ -128,6 +128,11 @@ impl Manager {
         (changed, wishes)
     }
 
+    /// O editor da sala do gerente abriu ou fechou: quem for trazer a conversa para outra janela avisa antes.
+    pub fn mark_editor(&self, open: bool) {
+        owner::mark_editor(&self.home, open);
+    }
+
     /// Diz ao gerente se a sessão que ele pediu abriu: o número da conversa e o processo dela, ou o erro.
     pub fn opened(&self, ask: &Ask, done: Result<(String, u32), String>) {
         let answer = Answer { number: ask.number, error: done.as_ref().err().cloned() };
