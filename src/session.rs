@@ -2344,11 +2344,13 @@ impl Session<'_> {
             match answer {
                 Answer::None => {}
                 Answer::Back => self.menu = None,
-                Answer::Quit if unsaved && !open.menu.asked() => {
-                    open.menu.ask("enter de novo sai sem salvar o editor".into());
-                }
-                Answer::Quit if !self.others.is_empty() && !open.menu.asked() => {
-                    open.menu.ask(format!("enter de novo fecha as {} sessões", self.others.len() + 1));
+                Answer::Quit if (unsaved || !self.others.is_empty()) && !open.menu.asked() => {
+                    let all = self.others.len() + 1;
+                    open.menu.ask(match (all, unsaved) {
+                        (1, _) => "enter de novo sai sem salvar o editor".into(),
+                        (_, false) => format!("enter de novo fecha as {all} sessões"),
+                        (_, true) => format!("enter de novo fecha as {all} sessões sem salvar o editor"),
+                    });
                 }
                 Answer::Quit => {
                     self.menu = None;

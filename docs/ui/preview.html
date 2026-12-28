@@ -988,7 +988,7 @@ function drawMenu(){
     blank(ix-3,y,n+6,4);w.forEach((l,r)=>put(ix,y+r,on?l:thin(l),on?ACC:MUTED));
     if(on){put(ix-3,y+1,'›',ACC,{w:1})}
     hits.push([y,y+3,()=>pick(i)]);y+=4});
-  const h=sure?anyEd()?'! enter de novo sai sem salvar o editor':'! enter de novo fecha as '+alive1()+' sessões':'↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
+  const h=sure?alive1()===1?'! enter de novo sai sem salvar o editor':'! enter de novo fecha as '+alive1()+' sessões'+(anyEd()?' sem salvar o editor':''):'↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
   blank(hx-2,y,h.length+4,1);put(hx,y,h,sure?YEL:MUTED,{w:sure});
 }
 const NOMES=Object.keys(T);

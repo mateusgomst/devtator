@@ -1161,6 +1161,11 @@ fn um_editor_por_aba() {
     seen.press(b"na api", "na api");
     // o harness da api termina com o editor dela escondido: ele aparece, e a aba fica
     seen.press(F8, "EDITOR em api");
+    // sair avisa do editor e de quantas sessões fecham
+    seen.press(F2, "escolher");
+    seen.press(UP, "escolher");
+    seen.press(ENTER, "! enter de novo fecha as 2 sessões sem salvar o editor");
+    seen.press(ESC, "EDITOR em api");
     seen.press(F8, "na api");
     seen.tty.write_all(ENTER).unwrap();
     seen.press(CTRL_D, "EDITOR em api");
