@@ -28,6 +28,7 @@ shot() {
 
 shot busca 28 "go('lista')" &
 shot sessao 38 "go('claude');demo();toggle();tterm();run('git status');splitT(1);run('npm run dev');tl.push(['','GET /frete 200 em 9 ms',MUTED]);focus='claude';hsp=.7;top=12" &
+shot editor 36 "go('claude');f8();openFile(FILES.findIndex(f=>f.n==='api/main.go'));toggle();split=.58;focus='claude';top=12;const b=aberto();b.top=11;b.y=18;b.x=4;draw()" &
 shot claro 30 "theme('brasa',1);go('claude');toggle();tterm();run('git status');hsp=.6;top=12" &
 shot dividir 28 "go('claude');tterm();run('git status');splitT(1);run('npm run dev');tl.push(['','GET /frete 200 em 9 ms',MUTED]);splitT(0);key('F6')" &
 shot gerente 33 "go('claude');flip();key('F5');key('ArrowDown')" &

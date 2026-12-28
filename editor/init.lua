@@ -25,6 +25,24 @@ require("lazy").setup({
       end,
     },
     { "neovim/nvim-lspconfig", opts = { servers = { lua_ls = { enabled = false } } } },
+    -- sem os triângulos e o relógio: o Linux pode buscar esses símbolos numa fonte de texto, e vêm letras no lugar
+    {
+      "nvim-lualine/lualine.nvim",
+      opts = function(_, opts)
+        opts.options.section_separators = ""
+        opts.options.component_separators = ""
+        opts.sections.lualine_b = { { "branch", icon = "\u{f126}" } }
+        opts.sections.lualine_z = {}
+      end,
+    },
+    -- o ícone dos scripts também está em outras fontes, com outro desenho
+    {
+      "nvim-mini/mini.icons",
+      opts = {
+        extension = { sh = { glyph = "\u{f018d}" }, bash = { glyph = "\u{f018d}" }, zsh = { glyph = "\u{f018d}" } },
+        filetype = { sh = { glyph = "\u{f018d}" }, bash = { glyph = "\u{f018d}" }, zsh = { glyph = "\u{f018d}" } },
+      },
+    },
     -- estes usariam as teclas do VS Code, que estão no fim deste arquivo, para outras coisas
     { "folke/noice.nvim", keys = { { "<c-f>", false, mode = { "i", "n", "s" } }, { "<c-b>", false, mode = { "i", "n", "s" } } } },
     { "saghen/blink.cmp", opts = { keymap = { ["<C-p>"] = false, ["<C-b>"] = false, ["<C-f>"] = false, ["<C-y>"] = false, ["<C-e>"] = false } } },
