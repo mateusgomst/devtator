@@ -54,6 +54,7 @@ Editar um arquivo sem sair do devtator nem perder a conversa: uma tecla troca o 
 - Quem está fora da vista continua sendo lido, para nada travar, mas não desenha. Se o espaço mudou, recebe o tamanho novo ao voltar.
 - Se o harness terminar com o editor aberto, o editor aparece, e a aba só fecha depois dele.
 - `quit` com algum editor aberto avisa que sai sem salvar e pede outro `Enter`. O `×` da aba inclui o editor nos avisos.
+- Trazer o gerente para outro terminal fecha o editor dele. Quem pede vê antes um aviso, e só `Enter` confirma.
 
 ## Limites
 

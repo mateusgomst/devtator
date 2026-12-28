@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>devtator UI v33</title>
+<title>devtator UI v34</title>
 <meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com abas para várias sessões, o LazyVim no lugar dele, o uso do plano, o git diff e os terminais divididos ao lado, o gerente com a lista das sessões abertas, e o menu com options, help e quit. As opções ocupam a tela inteira, com uma miniatura que muda junto. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
 <style>
 /* os ícones que o LazyVim usa: os mesmos códigos da Nerd Font */
@@ -89,7 +89,7 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Campo</td><td>Uma linha normal, sem letra grande. Em cima ficam o nome e a pasta onde você está.</td></tr>
 <tr><td>Foco</td><td>A linha escolhida ganha um fundo e a marca <b>▌</b>, como no diff, no menu do terminal e em options. As outras continuam legíveis. As letras encontradas ficam sublinhadas, na cor de destaque.</td></tr>
 <tr><td>Continuar</td><td>As 5 últimas conversas do Claude, ou as que couberem, com o nome, a pasta e há quanto tempo. <b>Enter</b> ou um clique volta para a mesma conversa. A última já vem escolhida. Ao digitar ou entrar numa pasta, elas somem. As que estão abertas em outra janela não aparecem.</td></tr>
-<tr><td>Gerente</td><td>A linha em cima das conversas abre o gerente da pasta mostrada, com <b>Enter</b>, um clique ou <b>F7</b>. Se ele já está aberto em outro terminal, ela diz onde e traz a conversa para cá.</td></tr>
+<tr><td>Gerente</td><td>A linha em cima das conversas abre o gerente da pasta mostrada, com <b>Enter</b>, um clique ou <b>F7</b>. Se ele já está aberto em outro terminal, ela diz onde e traz a conversa para cá. Com um editor aberto lá, uma caixa avisa que texto não salvo se perde, e <b>Enter</b> confirma.</td></tr>
 <tr><td>Mouse</td><td>O clique abre a conversa ou a pasta e a roda move a seleção. Para selecionar texto, use <b>Shift</b>.</td></tr>
 </table>
 
@@ -988,7 +988,7 @@ function drawMenu(){
     blank(ix-3,y,n+6,4);w.forEach((l,r)=>put(ix,y+r,on?l:thin(l),on?ACC:MUTED));
     if(on){put(ix-3,y+1,'›',ACC,{w:1})}
     hits.push([y,y+3,()=>pick(i)]);y+=4});
-  const h=sure?anyEd()?'! enter de novo sai sem salvar o editor':'! enter de novo fecha as '+alive1()+' sessões':'↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
+  const h=sure?alive1()===1?'! enter de novo sai sem salvar o editor':'! enter de novo fecha as '+alive1()+' sessões'+(anyEd()?' sem salvar o editor':''):'↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
   blank(hx-2,y,h.length+4,1);put(hx,y,h,sure?YEL:MUTED,{w:sure});
 }
 const NOMES=Object.keys(T);

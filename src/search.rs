@@ -67,6 +67,8 @@ pub struct Search {
     /// Quem já cuida desta pasta, em outro terminal, e quando pedimos a conversa dele.
     owner: Option<Owner>,
     called: Option<Instant>,
+    /// Há um editor aberto na sala dele: a caixa pergunta antes de trazer.
+    asking: bool,
     /// O que deu errado com o gerente.
     error: Option<String>,
     /// O que coube no último desenho.
@@ -130,6 +132,7 @@ impl Search {
             inside: false,
             owner: None,
             called: None,
+            asking: false,
             error: None,
             areas: Areas { room: usize::MAX, manager: Some(0), x: 0, right: 0, talks: 0, list: 0, rows: 0 },
             cwd: base.clone(),
@@ -314,16 +317,31 @@ impl Search {
         }
         self.owner = manager::covering(&panel::data(), &self.cwd);
         let Some(owner) = &self.owner else { return Action::Open(Target::Manager(self.cwd.clone(), None)) };
+        if owner.editing(&panel::data()) {
+            self.asking = true;
+            return Action::None;
+        }
         if !told {
             // a linha dele está escondida, ou ele abriu depois dela. E trazer interrompe a resposta em andamento
             self.error = Some("o gerente está aberto em outro terminal. F7 de novo traz para cá".into());
             return Action::None;
         }
+        self.call();
+        Action::None
+    }
+
+    /// Pede a conversa ao outro terminal.
+    fn call(&mut self) {
+        let Some(owner) = &self.owner else { return };
         match manager::call(&panel::data(), &owner.scope) {
             Ok(()) => self.called = Some(Instant::now()),
             Err(e) => self.error = Some(format!("não consegui chamar o gerente: {e}")),
         }
-        Action::None
+    }
+
+    /// O gerente que a caixa pergunta se é para trazer.
+    pub fn asks(&self) -> Option<&Owner> {
+        self.owner.as_ref().filter(|_| self.asking)
     }
 
     /// O gerente que pedimos, quando o outro terminal já saiu dele.
@@ -350,6 +368,10 @@ impl Search {
     pub fn mouse(&mut self, ev: MouseEvent, cfg: &Config) -> Action {
         if self.called.is_some() {
             return Action::None; // o gerente está vindo
+        }
+        if self.asking {
+            self.asking = !matches!(ev.kind, MouseEventKind::Down(_)); // um clique desiste, como nos outros avisos
+            return Action::None;
         }
         let last = self.len().saturating_sub(1);
         match ev.kind {
@@ -391,6 +413,18 @@ impl Search {
             // o gerente está vindo: só dá para desistir
             if key.code == KeyCode::Esc {
                 self.give_up();
+            }
+            return Action::None;
+        }
+        if self.asking {
+            // só estas duas: quem digita sem olhar não fecha o editor de lá
+            match key.code {
+                KeyCode::Enter => {
+                    self.asking = false;
+                    self.call();
+                }
+                KeyCode::Esc => self.asking = false,
+                _ => {}
             }
             return Action::None;
         }

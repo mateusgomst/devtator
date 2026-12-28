@@ -1035,8 +1035,7 @@ impl Session<'_> {
 
     /// O gerente desta pasta já existe, em outro terminal.
     fn found(&mut self, owner: Owner) {
-        let text = format!("O gerente de {} está aberto em outro terminal.", config::display(&owner.scope));
-        self.open_pop(Pop::Note(text, Some(owner)));
+        self.open_pop(Pop::Note(elsewhere(&owner), Some(owner)));
     }
 
     fn note(&mut self, text: String) {
@@ -1412,7 +1411,10 @@ impl Session<'_> {
             let at = if self.layout().covered() { at } else { self.layout().harness };
             let cmd = editor::command(&self.app.theme);
             match Term::open(&cmd, &self.room.dir, (at.width, at.height), &self.modes) {
-                Ok(term) => self.room.editor = Some(term),
+                Ok(term) => {
+                    self.room.editor = Some(term);
+                    self.room.panel.iter().for_each(|panel| panel.manager.mark_editor(true));
+                }
                 Err(e) => return self.note(format!("Não consegui abrir o editor: {e}")),
             }
         }
@@ -1447,6 +1449,7 @@ impl Session<'_> {
             self.focus(Pane::Harness); // antes de sair: desfaz os ajustes dele
         }
         self.room.editor = None;
+        self.room.panel.iter().for_each(|panel| panel.manager.mark_editor(false));
         let gone = (self.room.id, Pane::Editor);
         self.asked = self.asked.filter(|(room, pane, _)| (*room, *pane) != gone);
         self.dirty = true;
@@ -2341,11 +2344,13 @@ impl Session<'_> {
             match answer {
                 Answer::None => {}
                 Answer::Back => self.menu = None,
-                Answer::Quit if unsaved && !open.menu.asked() => {
-                    open.menu.ask("enter de novo sai sem salvar o editor".into());
-                }
-                Answer::Quit if !self.others.is_empty() && !open.menu.asked() => {
-                    open.menu.ask(format!("enter de novo fecha as {} sessões", self.others.len() + 1));
+                Answer::Quit if (unsaved || !self.others.is_empty()) && !open.menu.asked() => {
+                    let all = self.others.len() + 1;
+                    open.menu.ask(match (all, unsaved) {
+                        (1, _) => "enter de novo sai sem salvar o editor".into(),
+                        (_, false) => format!("enter de novo fecha as {all} sessões"),
+                        (_, true) => format!("enter de novo fecha as {all} sessões sem salvar o editor"),
+                    });
                 }
                 Answer::Quit => {
                     self.menu = None;
@@ -2449,8 +2454,15 @@ impl Header<'_> {
     }
 }
 
+/// O que dizer antes de trazer um gerente que está em outro terminal.
+pub fn elsewhere(owner: &Owner) -> String {
+    let text = format!("O gerente de {} está aberto em outro terminal.", config::display(&owner.scope));
+    let editor = if owner.editing(&panel::data()) { " O editor está aberto lá, e texto não salvo nele se perde." } else { "" };
+    text + editor
+}
+
 /// Um aviso no meio da tela. `bring`: o Enter traz o gerente de outro terminal. `wait`: ele está vindo.
-fn draw_note(f: &mut Frame, t: &Theme, text: &str, bring: bool, wait: bool) {
+pub fn draw_note(f: &mut Frame, t: &Theme, text: &str, bring: bool, wait: bool) {
     let area = f.area();
     let w = NOTE.min(area.width);
     let lines = wrap(text, w.saturating_sub(4) as usize, 6);

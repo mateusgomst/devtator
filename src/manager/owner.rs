@@ -14,6 +14,7 @@ use crate::{config, sys, talks};
 const LOCK: &str = "trava";
 const OWNER: &str = "dono.json";
 const CALL: &str = "chamado";
+const EDITOR: &str = "editor";
 
 /// Um gerente aberto.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -66,6 +67,11 @@ pub fn claim(data: &Path, scope: &Path, talk: &str) -> io::Result<Option<Claim>>
 }
 
 impl Owner {
+    /// A janela dele está com um editor aberto na sala do gerente: trazer a conversa fecha o editor.
+    pub fn editing(&self, data: &Path) -> bool {
+        home(data, &self.scope).join(EDITOR).exists()
+    }
+
     fn save(&self, home: &Path) -> io::Result<()> {
         config::write(&home.join(OWNER), &serde_json::to_string(self)?)
     }
@@ -92,6 +98,13 @@ impl Drop for Claim {
         // só fechar o arquivo não basta: um programa que outra thread está abrindo neste instante ainda tem ele
         let _ = self.lock.unlock();
     }
+}
+
+/// Diz às outras janelas se há um editor aberto na sala do gerente. A próxima a cuidar da pasta apaga o aviso.
+pub fn mark_editor(home: &Path, open: bool) {
+    let file = home.join(EDITOR);
+    // sem gravar, só falta o aviso: trazer o gerente continua funcionando
+    let _ = if open { config::write(&file, "") } else { fs::remove_file(file) };
 }
 
 /// O dono da pasta `home`, se ele está vivo.
@@ -146,6 +159,12 @@ mod tests {
 
         first.rename("c9");
         assert_eq!(read(&first.home).unwrap().talk, "c9");
+        // o editor aberto lá é de um gerente só, e some do aviso quando fecha
+        mark_editor(&first.home, true);
+        assert!(first.owner.editing(&data) && !second.owner.editing(&data));
+        mark_editor(&first.home, false);
+        assert!(!first.owner.editing(&data));
+        mark_editor(&first.home, true);
         // o pedido é de quem pega ele primeiro: a janela que fecha o gerente, ou a que desiste
         assert!(!first.called());
         call(&data, www).unwrap();
@@ -158,7 +177,7 @@ mod tests {
         drop(first);
         assert_eq!(live(&data).len(), 1);
         let again = claim(&data, www, "c4").unwrap().unwrap();
-        assert!(!again.called());
+        assert!(!again.called() && !again.owner.editing(&data));
         drop((again, second));
         assert!(live(&data).is_empty());
         fs::remove_dir_all(&data).unwrap();
