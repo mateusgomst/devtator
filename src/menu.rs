@@ -224,7 +224,6 @@ impl Menu {
     fn draw_help(&self, f: &mut Frame, t: &Theme, harness: &str) {
         let inside = format!("dentro do {harness}");
         let esc = format!("vai para o {harness}, como sempre");
-        let swap = format!("troca o {harness} pelo editor, e volta");
         let [inside, f3, f4, f5, f7, other] = match self.manager {
             true => [
                 "dentro do gerente",
@@ -256,7 +255,7 @@ impl Menu {
             ("f4", f4),
             ("f5", f5),
             ("f7", f7),
-            ("f8", swap.as_str()),
+            ("f8", "abre o editor, se ligado em options"),
             ("shift+f3", other),
             ("+ e ×", "abrem e fecham uma aba, com o mouse"),
             ("", ""),

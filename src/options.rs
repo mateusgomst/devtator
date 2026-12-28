@@ -44,12 +44,13 @@ const SECTIONS: [(&str, Part); 5] = [
 
 /// A seção, o rótulo e o que a linha edita: chave do Config, ou `permission` e `command`, que são partes
 /// do harness.
-const ITEMS: [(usize, &str, &str); 13] = [
+const ITEMS: [(usize, &str, &str); 14] = [
     (0, "pasta base", "base_dir"),
     (0, "pastas ocultas", "show_hidden"),
     (1, "harness", "harness"),
     (1, "permissão", "permission"),
     (1, "comando", "command"),
+    (1, "editor", "editor"),
     (2, "tema", "theme"),
     (2, "luz", "theme_light"),
     (3, "modo", "diff_side_by_side"),
@@ -99,6 +100,7 @@ fn value(c: &Config, key: &str) -> String {
         }
         .to_string(),
         "command" => c.harness.clone(),
+        "editor" => if c.editor { "ligado" } else { "desligado" }.to_string(),
         "theme" => c.theme.clone(),
         "theme_light" if c.theme == theme::TERMINAL => "a do terminal".to_string(),
         "theme_light" => Light::ALL.iter().find(|(l, _)| *l == c.theme_light).map_or("", |(_, name)| name).to_string(),
@@ -123,6 +125,7 @@ fn original(c: &Config, key: &str) -> Config {
         "harness" => c.harness = if free { HARNESSES[0].2 } else { HARNESSES[0].1 }.to_string(),
         "permission" if free => c.harness = config::switch_permission(&c.harness).unwrap_or(c.harness),
         "command" => c.harness = d.harness,
+        "editor" => c.editor = d.editor,
         "theme" => c.theme = d.theme,
         "theme_light" if c.theme != theme::TERMINAL => c.theme_light = d.theme_light,
         "diff_side_by_side" => c.diff_side_by_side = d.diff_side_by_side,
@@ -351,6 +354,7 @@ impl Options {
                 Some(cmd) => c.harness = cmd,
                 None => return false,
             },
+            "editor" => c.editor = !c.editor,
             "theme" => {
                 let n = self.themes.len() as i64;
                 let i = self.themes.iter().position(|t| t.name == c.theme).unwrap_or(0) as i64;
@@ -872,7 +876,9 @@ mod tests {
         assert!(matches!(press(&mut o, KeyCode::Right), Answer::None));
 
         press(&mut o, KeyCode::Up); // tema
-        press(&mut o, KeyCode::Up); // passa para a seção de cima: comando
+        press(&mut o, KeyCode::Up); // passa para a seção de cima: editor
+        assert!(changed(press(&mut o, KeyCode::Right)).editor);
+        press(&mut o, KeyCode::Up); // comando
         assert_eq!(o.now(), "command");
         press(&mut o, KeyCode::Up); // permissão
         assert_eq!(changed(press(&mut o, KeyCode::Right)).harness, HARNESSES[0].2);
@@ -912,6 +918,7 @@ mod tests {
             base_dir: base.clone(),
             show_hidden: true,
             harness: HARNESSES[1].2.into(),
+            editor: true,
             theme: "brasa".into(),
             theme_light: Light::Light,
             theme_background: None,

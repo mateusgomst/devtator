@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Troque de projeto na velocidade do terminal.</b><br>
-  Um comando abre o projeto com a sua IA. O git diff e o shell ficam a uma tecla.<br>
+  Um comando abre o projeto com a sua IA. O git diff, o shell e o editor ficam a uma tecla.<br>
   Mais produtividade, com tudo o que você precisa para desenvolver em um só lugar. Feito em Rust.
 </p>
 
@@ -32,6 +32,7 @@
 
 - **Abra qualquer projeto em segundos:** digite `dev`, parte do nome e `Enter`.
 - **Analise o que a IA mudou:** o git diff fica ao lado da conversa, com o trecho exato em destaque.
+- **Edite sem sair dali:** `F8` troca a IA por um editor de texto, com as teclas do VS Code.
 - **Trabalhe em vários projetos na mesma janela:** cada aba tem a sua IA, os seus terminais e o seu diff.
 - **Saiba qual sessão espera por você:** o gerente acompanha todas as conversas do Claude Code e leva recados entre elas.
 - **Sem peso:** um binário de menos de 3 MB, que abre em milissegundos e usa cerca de 7 MB de memória com 5 abas, fora a IA.
@@ -56,14 +57,15 @@ curl -fsSL https://raw.githubusercontent.com/mateusgomst/devtator/main/install.s
 irm https://raw.githubusercontent.com/mateusgomst/devtator/main/install.ps1 | iex
 ```
 
-Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desinstalar e os problemas comuns estão no [guia](docs/guia.md#instalar).
+No Linux, ele pergunta se você quer também o [editor de texto](#editor-de-texto). Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desinstalar e os problemas comuns estão no [guia](docs/guia.md#instalar).
 
 ## Primeiros passos
 
 1. Rode `dev`. Na primeira vez, ele pergunta onde ficam os seus projetos e qual IA você usa.
 2. Digite parte do nome do projeto e aperte `Enter`. A IA abre na pasta dele.
 3. Peça uma mudança e aperte `F3` para ver o diff. `F4` abre um terminal ao lado.
-4. Clique no `+`, em cima, para abrir outro projeto sem fechar este.
+4. Para mexer você mesmo no código, `F8` abre o editor no lugar da IA. De novo, ela volta.
+5. Clique no `+`, em cima, para abrir outro projeto sem fechar este.
 
 Da próxima vez, `dev` e `Enter` voltam para a sua última conversa do Claude Code. A IA pede permissão antes de agir, e isso [pode ser mudado](docs/guia.md#configurar).
 
@@ -92,6 +94,18 @@ Digite parte do nome e o projeto aparece, mesmo que esteja dentro de outras past
 ### Abas
 
 Cada sessão fica numa aba, na cor do projeto, e continua trabalhando quando você vai para outra. O `+` abre mais uma, e o `×` pergunta antes de fechar. [Mais sobre as abas](docs/guia.md#abas).
+
+### Editor de texto
+
+`F8` troca a IA por um editor completo, na mesma pasta e nas cores do tema, e volta sem fechar nenhum dos dois. Com o `F3`, você edita de um lado e vê o git diff do outro.
+
+![Editor à esquerda, com as pastas e o arquivo aberto, e o git diff à direita](docs/img/editor.png)
+
+- **Já vem pronto no Linux:** o instalador pergunta e cuida do Neovim, do LazyVim e dos ícones. No Windows, o Neovim é instalado à parte.
+- **Teclas do VS Code:** o arquivo abre pronto para escrever. `Ctrl+S` salva, `Ctrl+P` busca um arquivo e `Ctrl+B` mostra as pastas.
+- **Não mexe no seu Neovim:** se você já tem uma configuração, é ela que abre, com as suas teclas.
+
+Vem desligado para quem não escolheu na instalação: ligue em `F2` → `options` → `editor`. [Mais sobre o editor](docs/guia.md#editor).
 
 ### Gerente de sessões
 
@@ -127,7 +141,7 @@ devtator --abrir ~/projetos/loja --com 'codex --yolo'
 
 | | Claude Code | Codex, Kiro e outros comandos |
 |---|:---:|:---:|
-| Busca, abas, git diff, terminais e temas | ✓ | ✓ |
+| Busca, abas, git diff, terminais, editor e temas | ✓ | ✓ |
 | Conversas recentes | ✓ | |
 | Uso do plano e do contexto | ✓ | |
 | Gerente de sessões | ✓ | |
@@ -145,7 +159,7 @@ Para trocar, abra `F2` → `options` e mude o `comando`. O gerente ainda não fo
 | `F5` | Troca o teclado entre a esquerda (IA ou editor) e o terminal |
 | `F6` | Divide, copia, cola, amplia e fecha o terminal |
 | `F7` | Gerente de sessões |
-| `F8` | Troca a IA pelo editor (Neovim, com o seu LazyVim) e volta |
+| `F8` | Troca a IA pelo editor e volta |
 | `Shift+F3` | Escolhe a pasta do diff |
 | `Shift+F5` | Próximo terminal |
 

@@ -101,7 +101,6 @@ const QUIT_WAIT: Duration = Duration::from_secs(3);
 /// Quanto esperar o outro terminal entregar o gerente, e de quanto em quanto tempo olhar.
 pub const BRING_WAIT: Duration = Duration::from_secs(10);
 const BRING_EVERY: Duration = Duration::from_millis(200);
-const NO_EDITOR: &str = "O nvim não está instalado. Instale o Neovim e aperte F8 de novo. O LazyVim pede a versão 0.11.2 ou mais nova.";
 const BRINGING: &str = "Trazendo o gerente para cá...";
 /// Depois que algo escreve, quanto esperar para reler a branch.
 const INFO_WAIT: Duration = Duration::from_secs(1);
@@ -236,6 +235,8 @@ enum Button {
 /// O que muda nos botões do header.
 #[derive(Clone, Copy, Default)]
 struct Buttons {
+    /// Ligado em options. Aberto, fica até fechar.
+    editor: bool,
     /// O terminal está escondido com algo rodando.
     running: bool,
     /// À vista está o gerente, e não um projeto.
@@ -266,9 +267,10 @@ fn buttons_start(cols: u16, look: Buttons) -> u16 {
     buttons(cols, look).last().map_or(cols, |button| button.3)
 }
 
-/// O botão do editor, na ponta esquerda: a tecla e a largura. Zero = não cabe.
-fn editor_button(cols: u16) -> (&'static str, u16) {
+/// O botão do editor, na ponta esquerda: a tecla e a largura. Zero = desligado, ou não cabe.
+fn editor_button(cols: u16, look: Buttons) -> (&'static str, u16) {
     match cols {
+        _ if !look.editor => ("", 0),
         MIN_SPLIT.. => ("F8", 11),
         MIN_EDITOR.. => ("", 8),
         _ => ("", 0),
@@ -276,8 +278,8 @@ fn editor_button(cols: u16) -> (&'static str, u16) {
 }
 
 /// A coluna em que as abas começam.
-fn tabs_start(cols: u16) -> u16 {
-    match editor_button(cols).1 {
+fn tabs_start(cols: u16, look: Buttons) -> u16 {
+    match editor_button(cols, look).1 {
         0 => 0,
         w => w + 1,
     }
@@ -303,7 +305,8 @@ enum Input {
     /// A pasta do diff ou, com o gerente, o registro das mensagens dele.
     Other,
     Manager,
-    Editor,
+    /// Com o editor desligado, ela é de quem está com o teclado.
+    Editor(&'static [u8]),
     /// Código do botão, coluna e linha a partir de zero, e se soltou.
     Mouse(u16, u16, u16, bool),
 }
@@ -367,7 +370,7 @@ fn split_input(bytes: &[u8], replies: bool) -> (Vec<Input>, Vec<u8>) {
             .or_else(|| starts(&F5).map(|k| (Input::Swap(k), k)))
             .or_else(|| starts(&F6).map(|k| (Input::ShellMenu(k), k)))
             .or_else(|| starts(&F7).map(|k| (Input::Manager, k)))
-            .or_else(|| starts(&F8).map(|k| (Input::Editor, k)))
+            .or_else(|| starts(&F8).map(|k| (Input::Editor(k), k)))
             .or_else(|| starts(&SHIFT_F3).map(|k| (Input::Other, k)))
             .or_else(|| starts(&SHIFT_F5).map(|k| (Input::Next(k), k)));
         if let Some((input, key)) = key {
@@ -459,6 +462,8 @@ enum Pop {
     DiffPath(DiffPath),
     /// Um aviso sobre o gerente. Com um dono, ele está em outro terminal, e o Enter traz ele para cá.
     Note(String, Option<Owner>),
+    /// O que falta para o editor abrir. O Enter instala.
+    Editor(String),
     /// A busca, para abrir mais uma sessão.
     New(Box<Search>),
     /// Fechar a sala com este número?
@@ -923,7 +928,7 @@ impl Session<'_> {
         let manager = rooms(&self.room, &self.others).any(|room| room.panel.is_some()).then_some(front);
         let at = if front { self.others.last().map_or(0, |room| room.id) } else { self.room.id };
         let (cols, look) = (self.size.0, self.buttons());
-        let left = tabs_start(cols);
+        let left = tabs_start(cols, look);
         Strip::new(&all, at, manager, buttons_start(cols, look).saturating_sub(left + 1), cols).moved(left)
     }
 
@@ -1404,12 +1409,13 @@ impl Session<'_> {
             return;
         }
         if self.room.editor.is_none() {
-            if !config::is_installed(editor::PROGRAM) {
-                return self.note(NO_EDITOR.into());
-            }
+            let found = match editor::find() {
+                Ok(found) => found,
+                Err(missing) => return self.open_pop(Pop::Editor(editor::guide(&missing))),
+            };
             let at = layout(self.size, Open { diff: None, shell: false, ..self.open() }).harness;
             let at = if self.layout().covered() { at } else { self.layout().harness };
-            let cmd = editor::command(&self.app.theme);
+            let cmd = editor::command(&self.app.theme, &found);
             match Term::open(&cmd, &self.room.dir, (at.width, at.height), &self.modes) {
                 Ok(term) => {
                     self.room.editor = Some(term);
@@ -1427,6 +1433,23 @@ impl Session<'_> {
             }
         }
         self.show_left(Pane::Editor);
+    }
+
+    /// Instala o editor num terminal novo, com o progresso à vista. No fim ele vira um shell comum.
+    fn install_editor(&mut self) {
+        let Some(cmd) = editor::install() else { return };
+        self.raise(true);
+        let size = self.layout().shell.map_or((80, 24), |r| (r.width, r.height)); // o certo vem logo, pelo `fit`
+        let term = match Term::open(&cmd, &self.room.dir, size, &self.modes) {
+            Ok(term) => term,
+            Err(e) => return self.note(format!("Não consegui abrir o terminal: {e}")),
+        };
+        match &mut self.room.shells {
+            Some(shells) => shells.active = shells.split(shells.active, Cut::Below, term),
+            None => self.room.shells = Some(Shells::new(term)),
+        }
+        self.room.shell_open = true;
+        self.focus(self.room.active());
     }
 
     /// Mostra o harness ou o editor do lado esquerdo e passa o teclado para ele.
@@ -1567,7 +1590,14 @@ impl Session<'_> {
             } else if let (Some(Pop::DiffPath(path)), Some(area)) = (&self.pop, at.diff) {
                 path.draw(f, t, area);
             } else if let Some(Pop::Note(text, owner)) = &self.pop {
-                draw_note(f, t, text, owner.is_some(), self.bring.is_some());
+                match (owner, &self.bring) {
+                    (Some(_), _) => draw_note(f, t, "gerente", text, &BRING_KEYS),
+                    (_, Some(_)) => draw_note(f, t, "gerente", text, &[("esc", "desiste")]),
+                    _ => draw_note(f, t, "aviso", text, &[("esc", "fecha")]),
+                }
+            } else if let Some(Pop::Editor(text)) = &self.pop {
+                let keys: &[_] = if cfg!(unix) { &[("enter", "instala"), ("esc", "agora não")] } else { &[("esc", "fecha")] };
+                draw_note(f, t, "editor", text, keys);
             } else if let Some((name, warnings)) = &closing {
                 t.dim(f.buffer_mut());
                 CloseBox::new(f.area(), warnings).draw(f, t, name);
@@ -1585,6 +1615,7 @@ impl Session<'_> {
     fn buttons(&self) -> Buttons {
         let away = self.others.iter().find_map(|room| room.panel.as_ref());
         Buttons {
+            editor: self.app.config.editor || self.room.editor.is_some(),
             running: self.room.running,
             manager: self.room.panel.is_some(),
             asks: away.is_some_and(|panel| panel.manager.view.asks),
@@ -1828,7 +1859,8 @@ impl Session<'_> {
                 Input::Side => self.toggle_side(),
                 Input::Shell => self.toggle_shell(),
                 Input::Manager => self.swap(),
-                Input::Editor => self.toggle_editor(),
+                Input::Editor(_) if self.buttons().editor => self.toggle_editor(),
+                Input::Editor(key) => self.press(key),
                 // com o gerente são três lugares: a conversa, a lista e o terminal
                 Input::Swap(_) if self.room.on_side && self.room.panel.is_some() && self.layout().shows_shell() => {
                     self.focus(self.room.active());
@@ -1936,7 +1968,7 @@ impl Session<'_> {
         if at.header && y == 0 {
             let (cols, look) = (self.size.0, self.buttons());
             let button = buttons(cols, look).iter().find(|b| (b.3..b.3 + b.4).contains(&x)).map(|b| b.0);
-            if x < editor_button(cols).1 {
+            if x < editor_button(cols, look).1 {
                 return Spot::Button(Button::Editor);
             }
             let tab = || self.strip().at(x).map_or(Spot::None, Spot::Tabs);
@@ -2275,6 +2307,19 @@ impl Session<'_> {
                     self.close_note();
                     owner.into_iter().for_each(|owner| self.call(owner));
                 }
+                (Some(Pop::Editor(_)), event) => {
+                    let install = match event {
+                        Event::Key(key) if key.kind != KeyEventKind::Press => continue,
+                        Event::Key(key) if key.code == KeyCode::Esc => false,
+                        Event::Key(key) if key.code == KeyCode::Enter => true,
+                        Event::Mouse(ev) if matches!(ev.kind, MouseEventKind::Down(_)) => false,
+                        _ => continue,
+                    };
+                    self.pop = None;
+                    if install {
+                        self.install_editor();
+                    }
+                }
                 (Some(Pop::New(search)), event) => {
                     let action = match event {
                         Event::Key(key) if key.kind != KeyEventKind::Press => continue,
@@ -2422,7 +2467,7 @@ impl Header<'_> {
             put(buf, x, 0, t.span(t.muted, branch.to_string()));
         }
 
-        let (key, w) = editor_button(cols);
+        let (key, w) = editor_button(cols, self.look);
         let editor = (w > 0).then_some((Button::Editor, "editor", key, 0, w));
         for (id, name, key, x, w) in buttons(cols, self.look).into_iter().chain(editor) {
             let on = match id {
@@ -2461,24 +2506,22 @@ pub fn elsewhere(owner: &Owner) -> String {
     text + editor
 }
 
-/// Um aviso no meio da tela. `bring`: o Enter traz o gerente de outro terminal. `wait`: ele está vindo.
-pub fn draw_note(f: &mut Frame, t: &Theme, text: &str, bring: bool, wait: bool) {
+/// As teclas do aviso que oferece trazer o gerente.
+pub const BRING_KEYS: [(&str, &str); 2] = [("enter", "traz a conversa para cá"), ("esc", "deixa lá")];
+
+/// Um aviso no meio da tela, com as teclas dele embaixo.
+pub fn draw_note(f: &mut Frame, t: &Theme, title: &'static str, text: &str, keys: &[(&str, &str)]) {
     let area = f.area();
     let w = NOTE.min(area.width);
     let lines = wrap(text, w.saturating_sub(4) as usize, 6);
     let h = (lines.len() as u16 + 2).min(area.height);
     let rect = Rect { x: letters::center(area, w), y: (area.height - h) / 2, width: w, height: h };
     t.fill_box(f, rect);
-    f.render_widget(t.panel(t.line).title_top(t.name(if bring || wait { "gerente" } else { "aviso" })), rect);
+    f.render_widget(t.panel(t.line).title_top(t.name(title)), rect);
     let buf = f.buffer_mut();
     for (y, line) in (rect.y + 1..rect.bottom().saturating_sub(1)).zip(lines) {
         put(buf, rect.x + 2, y, t.span(t.fg, line));
     }
-    let keys = match (bring, wait) {
-        (true, _) => &[("enter", "traz a conversa para cá"), ("esc", "deixa lá")][..],
-        (_, true) => &[("esc", "desiste")],
-        _ => &[("esc", "fecha")],
-    };
     letters::blank(buf, t, Rect { y: rect.bottom(), height: 1, ..rect });
     put(buf, rect.x + 2, rect.bottom(), t.keys(keys));
 }
@@ -2652,7 +2695,7 @@ mod tests {
             ]
         );
         let new = split_input(b"\x1b[17~\x1b[1;2R\x1b[13;2~\x1b[15;2~\x1b[18~\x1b[19~", true).0;
-        let want = [Input::ShellMenu(F6[0]), Input::Other, Input::Other, Input::Next(SHIFT_F5[0]), Input::Manager, Input::Editor];
+        let want = [Input::ShellMenu(F6[0]), Input::Other, Input::Other, Input::Next(SHIFT_F5[0]), Input::Manager, Input::Editor(F8[0])];
         assert_eq!(new, want);
         assert_eq!(rest, b"\x1b[<0;5"); // completa na próxima leitura
         assert_eq!(split_input(b"\x1b", false).0, [keys(b"\x1b")]); // Esc sozinho não espera
@@ -2777,8 +2820,8 @@ mod tests {
         let text = |cols: u16, look: Buttons| -> String {
             let mut buf = Buffer::empty(Rect::new(0, 0, cols, 2));
             let head = Header {
-                strip: &Strip::new(&[(0, "cliente/loja")], 0, look.manager.then_some(true), buttons_start(cols, look).saturating_sub(tabs_start(cols) + 1), cols)
-                    .moved(tabs_start(cols)),
+                strip: &Strip::new(&[(0, "cliente/loja")], 0, look.manager.then_some(true), buttons_start(cols, look).saturating_sub(tabs_start(cols, look) + 1), cols)
+                    .moved(tabs_start(cols, look)),
                 color: &|_| t.projects[0],
                 branch: Some("main"),
                 look,
@@ -2791,7 +2834,7 @@ mod tests {
             head.draw(&mut buf, &t);
             (0..cols).map(|x| buf[(x, 0)].symbol().to_string()).collect()
         };
-        let plain = Buttons::default();
+        let plain = Buttons { editor: true, ..Buttons::default() };
         assert_eq!(
             text(100, plain),
             " editor F8   cliente/loja ×   +  main".to_string() + &" ".repeat(16) + " gerente F7   terminal F4   diff F3   menu F2  "

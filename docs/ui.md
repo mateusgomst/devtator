@@ -1,6 +1,6 @@
 # UI do devtator
 
-Versão: **v34**
+Versão: **v35**
 
 Prévia das telas: `docs/ui/preview.html` (abra no navegador e use o teclado). Artifact: https://claude.ai/artifact/5HcGuTvmQ3E9r9TRgBSGWh (privado; republicar sempre neste link).
 
@@ -13,13 +13,13 @@ Tudo nas cores do tema, sem caixa em volta, com uma coluna de até 68 colunas no
 - **Busca**: em cima, o nome e a pasta atual. Embaixo, o campo numa linha normal, as últimas conversas e a lista de pastas. A selecionada ganha um fundo e a marca `▌`, como em qualquer lista do devtator, e as outras continuam legíveis. Letras encontradas ficam sublinhadas, na cor de destaque.
 - **Gerente, na busca**: uma linha embaixo do campo, com o que ele faz e a tecla `f7` à direita. Se ele já está aberto em outro terminal, ela diz onde. Some ao buscar e sem o Claude instalado. Em terminal baixo, se não cabem os dois, ficam as conversas. Com ela escondida, o primeiro `F7` avisa que ele está em outro terminal, e só o segundo traz. Com um editor aberto lá, a caixa **Aviso do gerente** pergunta antes.
 - **Continuar**: em cima das pastas, as 5 últimas conversas do Claude, com o nome, a pasta e há quanto tempo. A última já vem escolhida. Em terminal baixo ficam as que couberem, até 3. Somem ao buscar, dentro de uma pasta e em terminal com menos de 20 linhas. Com menos de 66 colunas, a pasta sai da linha.
-- **Header**: a primeira linha dentro do harness. À esquerda, o botão `editor F8`, as abas e a branch. À direita, os botões `gerente F7`, `terminal F4`, `diff F3` e `menu F2`; só o que está à vista acende, na cor de destaque. O do gerente vira `? gerente` quando ele espera você. Some em terminal com menos de 8 linhas. Com menos de 76 colunas, os botões ficam sem a tecla. Com menos de 60, o do editor some, e com menos de 50, o do gerente.
+- **Header**: a primeira linha dentro do harness. À esquerda, o botão `editor F8`, as abas e a branch. À direita, os botões `gerente F7`, `terminal F4`, `diff F3` e `menu F2`; só o que está à vista acende, na cor de destaque. O do gerente vira `? gerente` quando ele espera você. Some em terminal com menos de 8 linhas. Com menos de 76 colunas, os botões ficam sem a tecla. Com menos de 60, o do editor some, e com menos de 50, o do gerente. O do editor só existe com ele ligado em options.
 - **Abas**: uma por sessão, na ordem em que abriram, sempre na cor do projeto. A que está à vista tem o fundo cheio, o nome em negrito e o `×`. As outras, só o nome colorido. Sozinha, ela mostra também a pasta de cima, se couber e a partir de 60 colunas. O `+` abre outra. Sem espaço, nesta ordem: some a branch, os nomes das outras encurtam até 6 letras e as mais longe viram uma conta (`‹2` e `3›`). Com menos de 76 colunas, uma aba e `2/5`.
 - **Nova sessão**: a tela de busca, sem a linha do gerente. `Esc` volta para a sessão.
 - **Fechar sessão**: caixa no meio da tela, com o resto apagado, os botões `cancelar` e `fechar` e só os avisos que valem: a conversa salva, o editor aberto, um comando rodando e a última sessão.
 - **Uso do Claude**: na linha embaixo da caixa de texto dele, `contexto 42%   5h 9% zera em 2h40, às 16:00   7d 39% zera 23/12 às 11:00`. Só a porcentagem tem cor, em negrito: verde, amarela a partir de 75% e vermelha a partir de 90%. Sem espaço, nesta ordem: sai o tempo que falta; ficam só os horários (`16:00` e `23/12 11:00`); o contexto sai.
 - **Cor do projeto**: uma das 8 do tema, a menos usada na primeira vez, e a mesma em qualquer janela. O botão direito na aba troca.
-- **Editor**: o Neovim no lugar do harness, no mesmo espaço e na mesma pasta, com as cores do tema. Com o LazyVim, já abre com as pastas à vista: 40 colunas, ou menos em pouco espaço. Sem `nvim`, um aviso no meio da tela.
+- **Editor**: o Neovim no lugar do harness, no mesmo espaço e na mesma pasta, com as cores do tema. Com o LazyVim, já abre com as pastas à vista: 40 colunas, ou menos em pouco espaço. Se falta algo para abrir, uma caixa no meio da tela diz o quê: `enter` instala num terminal novo ao lado, e `esc` deixa para depois.
 - **Terminal**: o seu shell na pasta do projeto, do lado direito, com uma coluna de margem. Com o diff aberto, os dois dividem o lado: diff em cima, terminal embaixo. Escondido com algo rodando, o botão ganha um ponto verde.
 - **Vários terminais**: a área do terminal se divide ao lado e embaixo, com a mesma linha fina das outras divisões. Cada um precisa de 10 colunas por 3 linhas; sem espaço, aparece só o que está com o teclado.
 - **Menu do terminal**: caixa pequena junto do ponteiro, com copiar, colar, dividir na vertical, dividir na horizontal, ampliar e fechar. O que não dá para usar fica apagado. Com algo rodando, fechar vira `fechar mesmo assim`, em vermelho, e pede outro clique.
@@ -86,6 +86,7 @@ Um tema define 10 cores por versão: `bg`, `fg`, `accent`, `red`, `green`, `yell
 
 | Versão | Mudança |
 |---|---|
+| v35 | Opção `editor`, na seção harness. Desligada, o botão some e o `F8` é do harness. Se falta algo para abrir, a caixa diz o quê, e `Enter` instala num terminal ao lado. No LazyVim do devtator, o arquivo abre pronto para escrever, com as teclas do VS Code |
 | v34 | Trazer o gerente de outro terminal avisa quando há um editor aberto lá. Na busca, a caixa pergunta antes. `quit` com várias sessões e um editor aberto avisa das duas coisas |
 | v33 | Editor no lugar do harness (`F8`), um por aba, com o botão no canto superior esquerdo, as cores do tema e as pastas à vista. `quit` e o `×` avisam se ele estiver aberto. Os avisos que não são do gerente ganham o título `aviso` |
 | v32 | Abas: várias sessões na mesma janela, cada uma sempre na cor do projeto, com `+` para abrir e `×` para fechar, que pergunta antes. O gerente, depois de aberto, é a primeira aba, e o botão `gerente F7` aparece sempre. As conversas recentes passam de 3 para 5. `Esc` em options e help sai do menu inteiro, em vez de voltar a ele |

@@ -72,7 +72,7 @@ pub fn draw(buf: &mut Buffer, t: &Theme, cfg: &Config, part: Part, sample: &Samp
         return search(buf, t, cfg, inside(area));
     }
     let (left, right) = panes(part, area);
-    header(buf, t, inside(area), if part == Part::Manager { "gerente" } else { "loja" }, right.is_some());
+    header(buf, t, inside(area), if part == Part::Manager { "gerente" } else { "loja" }, cfg.editor, right.is_some());
     if let Some(area) = left {
         match part {
             Part::Manager => manager(buf, t, cfg, area),
@@ -91,11 +91,15 @@ pub fn draw(buf: &mut Buffer, t: &Theme, cfg: &Config, part: Part, sample: &Samp
     }
 }
 
-fn header(buf: &mut Buffer, t: &Theme, area: Rect, name: &'static str, diff: bool) {
+fn header(buf: &mut Buffer, t: &Theme, area: Rect, name: &'static str, editor: bool, diff: bool) {
     let bar = row(area, 0);
     buf.set_style(bar, Style::new().bg(t.select));
-    put(buf, area, 1, 0, t.strong(t.paper, name));
-    buf.set_style(Rect { width: name.len() as u16 + 2, ..bar }.intersection(bar), Style::new().bg(t.projects[0]));
+    let left = if editor { 9 } else { 0 };
+    if editor {
+        put(buf, area, 1, 0, t.span(t.fg, "editor"));
+    }
+    put(buf, area, left + 1, 0, t.strong(t.paper, name));
+    buf.set_style(Rect { x: area.x + left, width: name.len() as u16 + 2, ..bar }.intersection(bar), Style::new().bg(t.projects[0]));
     if name == "gerente" {
         return; // nele não há diff
     }

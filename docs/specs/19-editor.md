@@ -45,12 +45,12 @@ Editar um arquivo sem sair do devtator nem perder a conversa: uma tecla troca o 
 ## Como funciona
 
 - É mais um pseudo-terminal com o emulador do harness (`src/term.rs`), que só existe depois do primeiro `F8`. Os ajustes de teclado e as respostas do terminal seguem as regras da spec 08.
-- O comando é `nvim`, que usa a sua configuração. O LazyVim é essa configuração: o devtator não instala nada nem mexe nos seus arquivos.
+- O comando é `nvim`, que usa a sua configuração, e o devtator não mexe nela. Quem não tem uma usa a que ele instala à parte. Ver `20-instalar-editor.md`.
 - As cores e as pastas abertas vão por um script (`src/editor.lua`) que o devtator passa ao abrir o `nvim`. No Windows ele é gravado em `editor.lua`, na pasta de configuração do devtator. Ele reaplica as cores depois que o LazyVim carrega o tema dele, e abre as pastas pelo atalho do próprio LazyVim. Num `nvim` sem LazyVim, só as cores valem.
 - `Ctrl+Z` não faz nada no editor: não há shell para voltar.
 - Se o editor for encerrado à força, o Neovim guarda o rascunho e oferece recuperar ao abrir o arquivo de novo.
 - Quando um programa pergunta se o terminal tem um modo de desenho que o emulador não tem, o devtator responde que não. Antes a pergunta ia para o terminal de verdade: ele dizia ter margens laterais, o Neovim rolava só o código com elas, e as pastas sumiam.
-- Sem `nvim` instalado, o `F8` mostra um aviso, que `Esc` fecha, e o harness continua à vista.
+- Se falta algo para ele abrir, o `F8` diz o quê e oferece instalar, e o harness continua à vista.
 - Quem está fora da vista continua sendo lido, para nada travar, mas não desenha. Se o espaço mudou, recebe o tamanho novo ao voltar.
 - Se o harness terminar com o editor aberto, o editor aparece, e a aba só fecha depois dele.
 - `quit` com algum editor aberto avisa que sai sem salvar e pede outro `Enter`. O `×` da aba inclui o editor nos avisos.
@@ -58,7 +58,7 @@ Editar um arquivo sem sair do devtator nem perder a conversa: uma tecla troca o 
 
 ## Limites
 
-- `F8` passa a ser do devtator: o harness e os programas do terminal não recebem mais essa tecla.
+- Com o editor ligado em options, `F8` é do devtator: o harness e os programas do terminal não recebem essa tecla.
 - O LazyVim pede Neovim 0.11.2 ou mais novo.
 - Os ícones pedem uma Nerd Font no terminal, que precisa ser fechado e aberto depois de instalar a fonte. Sem ela, aparecem quadrados no lugar.
 

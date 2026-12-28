@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>devtator UI v34</title>
+<title>devtator UI v35</title>
 <meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com abas para várias sessões, o LazyVim no lugar dele, o uso do plano, o git diff e os terminais divididos ao lado, o gerente com a lista das sessões abertas, e o menu com options, help e quit. As opções ocupam a tela inteira, com uma miniatura que muda junto. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
 <style>
 /* os ícones que o LazyVim usa: os mesmos códigos da Nerd Font */
@@ -62,7 +62,7 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
   <button id="k-f4">Terminal</button>
   <button id="k-f3">Diff</button>
   <button id="k-hi" aria-pressed="false">Limite apertando</button>
-  <button id="k-no" aria-pressed="false">Sem nvim</button>
+  <button id="k-no" aria-pressed="false">Editor não instalado</button>
   <button id="k-f2">Menu</button>
 </div>
 <div id="win"><div id="title"></div><canvas id="t" tabindex="0" role="img" aria-label="Terminal com as telas do devtator: primeira vez, busca, sessão do Claude com editor, diff e terminal, gerente com a lista de sessões, e menu"></canvas></div>
@@ -101,10 +101,12 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Uso do Claude</td><td>A linha embaixo da caixa de texto. <b>contexto</b> é o quanto a conversa já encheu, até o ponto em que o Claude compacta. <b>5h</b> e <b>7d</b> são o quanto já foi de cada limite do plano, com a hora em que zera. No <b>5h</b>, o tempo que falta diminui sozinho. O número é verde, fica amarelo a partir de 75% e vermelho a partir de 90%: veja em <b>Limite apertando</b>. Em espaço estreito, o texto encurta. Quem já tem uma status line no Claude continua com a sua.</td></tr>
 <tr><td>Cor do projeto</td><td>Cada projeto ganha uma cor na primeira vez e fica com ela em qualquer janela. O botão direito numa aba troca.</td></tr>
 <tr><td>editor</td><td>Clique ou <b>F8</b>: o LazyVim aparece no lugar do Claude, na mesma pasta e no mesmo espaço. De novo, o Claude volta. Os dois continuam abertos: o arquivo, o cursor e o texto não salvo ficam como estavam. Cada aba tem o seu. <b>:q</b> fecha.</td></tr>
-<tr><td>Pastas do editor</td><td>Ele já abre com as pastas à vista e o teclado nelas: <b>↑ ↓</b> escolhe, <b>Enter</b> abre o arquivo ou a pasta e <b>/</b> busca. <b>Espaço</b> e depois <b>e</b> esconde e mostra. <b>Ctrl+l</b> vai para o código e <b>Ctrl+h</b> volta. O desenho é o do LazyVim. Os ícones pedem uma Nerd Font no terminal.</td></tr>
+<tr><td>Pastas do editor</td><td>Ele já abre com as pastas à vista e o teclado nelas: <b>↑ ↓</b> escolhe, <b>Enter</b> abre o arquivo ou a pasta e <b>/</b> busca. <b>Ctrl+B</b> esconde e mostra. <b>Ctrl+l</b> vai para o código e <b>Ctrl+h</b> volta. O desenho é o do LazyVim. Os ícones pedem uma Nerd Font no terminal.</td></tr>
+<tr><td>Teclas do editor</td><td>O arquivo abre pronto para escrever, com as teclas do VS Code: <b>Ctrl+S</b> salva, <b>Ctrl+P</b> busca arquivo, <b>Ctrl+B</b> mostra as pastas, <b>Ctrl+E</b> vai até elas, <b>Ctrl+F</b> busca no arquivo e <b>Ctrl+Z</b> desfaz. <b>Esc</b> leva aos comandos do Vim. Vale no LazyVim que o devtator instala: com o seu, as teclas são as suas.</td></tr>
 <tr><td>Cores do editor</td><td>As do tema do devtator, as mesmas do diff. Só valem dentro dele: o seu Neovim fora daqui não muda.</td></tr>
 <tr><td>Sair com o editor aberto</td><td>O <b>quit</b> e o <b>×</b> da aba avisam antes que o texto não salvo se perde.</td></tr>
-<tr><td>Sem Neovim</td><td>O <b>F8</b> mostra um aviso, e o Claude continua aberto. Veja em <b>Sem nvim</b>.</td></tr>
+<tr><td>Ligar o editor</td><td>A opção <b>editor</b>, em options. Desligada, o botão some e o <b>F8</b> vai para o Claude. O instalador do Linux pergunta e já deixa ligado.</td></tr>
+<tr><td>Instalar o editor</td><td>Se falta algo, o <b>F8</b> diz o quê, e <b>Enter</b> instala num terminal ao lado. Veja em <b>Editor não instalado</b>.</td></tr>
 <tr><td>terminal</td><td>Clique ou <b>F4</b>: abre o seu shell na pasta do projeto, já com o teclado nele. De novo, esconde sem fechar: o que estava rodando continua, e um ponto verde no botão avisa. <b>exit</b> fecha de vez.</td></tr>
 <tr><td>Dividir</td><td>Botão direito no terminal, ou <b>F6</b>, abre o menu dele: copiar, colar, dividir na vertical, dividir na horizontal, ampliar e fechar. <b>Shift+F5</b> vai para o próximo. Esconder com <b>F4</b> não fecha nenhum.</td></tr>
 <tr><td>Copiar</td><td>Arrastar dentro do terminal seleciona só o texto dele e copia ao soltar. Dois cliques pegam a palavra, três pegam a linha. Esta prévia não copia de verdade.</td></tr>
@@ -222,7 +224,7 @@ function box(x,y,w,h,t){
 
 let term=false, focus='claude', hsp=.5, pr=0; // terminal aberto, quem tem o teclado, altura da barra e fim do painel do diff
 let diff=false, split=.5, top=-1, inp='', drag=false, hot=null;
-let lat=false, word1=true, color=true, file=0, ltop=0, last=0, vis=[], osel=5;
+let lat=false, word1=true, color=true, file=0, ltop=0, last=0, vis=[], osel=6;
 let tabs=[], cur=0, adding=false, asking=false; // as abas: cada uma guarda a sala dela, menos a que está à vista. Escolhendo a pasta de uma nova, e perguntando antes de fechar
 let mgr=false, other=null, log=false, who=null, scope='', model=0, mok=true, dirs='', sure=false; // o gerente à vista, a sala do outro lado e a linha escolhida
 // uso do Claude: nome, porcentagem e quanto falta para zerar
@@ -531,28 +533,29 @@ function claude(){
 }
 // ---- o LazyVim de exemplo, no lugar do Claude, com as cores do tema ----
 const TN={get bg(){return BG},get fg(){return FG},get soft(){return MUTED},get dim(){return LINE},get line(){return BAR},get blue(){return ACC},get green(){return GREEN},get red(){return RED},get orange(){return YEL}};
-let nv=null, lft=false, nonvim=false, falta=false; // o editor desta aba, se é ele que aparece, sem nvim e o aviso
+let nv=null, lft=false, nonvim=false, falta=false, edOn=true; // o editor desta aba, se é ele que aparece, se não está instalado, o aviso e a opção
 const anyEd=()=>!!(nv||other?.nv||tabs.some(r=>r?.nv));
 const seesEd=()=>lft&&!!nv&&cut()>0;
 const aberto=()=>nv.bufs[nv.cur];
 const base1=n=>n.split('/').pop();
 function f8(){
   falta=false;
+  if(!edOn&&!nv){say.textContent='O editor está desligado em options, e o F8 foi para o Claude.';return draw()}
   if(seesEd()){lft=false;say.textContent='O editor continua aberto. F8 traz de volta como estava.'}
   else{
     if(!wide())diff=false; // em tela estreita, o diff cobria este lado
     if(nonvim&&!nv){falta=true;say.textContent=''}
     else{const novo=!nv;nv??={bufs:[],cur:-1,tree:true,side:true,sel:0,ttop:0,q:'',find:false,shut:new Set(DIRS),cmd:null,ins:false,msg:'',lead:false};lft=true;
-      say.textContent=novo?'O LazyVim abriu com as pastas à vista. ↑↓ escolhe, Enter abre, / busca, Espaço e depois e esconde.':'O editor voltou como estava. F8 volta ao Claude.'}
+      say.textContent=novo?'O LazyVim abriu com as pastas à vista. ↑↓ escolhe, Enter abre, Ctrl+P busca, Ctrl+B esconde.':'O editor voltou como estava. F8 volta ao Claude.'}
   }
   focus='claude';draw();
 }
 function openFile(i){
   let n=nv.bufs.findIndex(b=>b.i===i);
   if(n<0){n=nv.bufs.length;nv.bufs.push({i,L:load(FILES[i]).rows.filter(r=>r.k!=='-').map(r=>r.t),y:0,x:0,top:0,dx:0,dirty:false,undo:[]})}
-  nv.cur=n;nv.ins=false;nv.side=false;nv.find=false;nv.q='';focus='claude';
+  nv.cur=n;nv.ins=true;nv.side=false;nv.find=false;nv.q='';focus='claude';
   DIRS.forEach(d=>{if(FILES[i].n.startsWith(d+'/'))nv.shut.delete(d)});nv.sel=nodes().findIndex(o=>o.i===i);
-  say.textContent='i escreve, Esc para, :w salva e :q fecha. Escreva algo e aperte F8 duas vezes: continua lá.';
+  say.textContent='Já é só escrever. Ctrl+S salva, Ctrl+P busca arquivo e Ctrl+B mostra as pastas. F8 volta ao Claude.';
 }
 // as pastas e os arquivos à vista, como no explorer do LazyVim: pastas antes, com as linhas da árvore.
 // {t: nome, g: linhas, k: pasta, i: arquivo, up: linha de quem está em cima}
@@ -590,6 +593,11 @@ function vkey(n){
     return draw();
   }
   if(n===':'&&!nv.ins){nv.cmd='';return draw()}
+  if(n==='^S'){const b=aberto();if(b){b.dirty=false;nv.msg='"'+FILES[b.i].n+'" '+b.L.length+'L written'}return draw()}
+  if(n==='^B'){showTree();nv.find=false;return draw()}
+  if(n==='^E'){if(!nv.tree)showTree();else nv.side=!nv.side||!aberto();nv.find=false;return draw()}
+  if(n==='^P'){if(!nv.tree)showTree();nv.side=nv.find=true;nv.q='';return draw()}
+  if(n==='^Z'){const b=aberto(),o=b?.undo.pop();if(o)Object.assign(b,o);return draw()}
   if(nv.find&&nv.side&&nv.tree){
     if(n==='Escape')nv.find=false;
     else if(n==='Enter'){const N=nodes(),j=N.findIndex((o,j)=>j>=nv.sel&&o.i!==undefined);if(j>=0)openNode(j)}
@@ -623,6 +631,7 @@ function vkey(n){
   const l=()=>b.L[b.y];
   if(n==='ArrowDown')b.y++;else if(n==='ArrowUp')b.y--;else if(n==='ArrowLeft')b.x--;else if(n==='ArrowRight')b.x++;
   else if(nv.ins){
+    if(n!=='Escape'&&(n.length===1||n==='Enter'||n==='Backspace'))save();
     if(n==='Escape'){nv.ins=false;b.x--}
     else if(n==='Enter'){b.L.splice(b.y,1,l().slice(0,b.x),l().slice(b.x));b.y++;b.x=0;b.dirty=true}
     else if(n==='Backspace'){
@@ -696,7 +705,7 @@ function vim(w){
     for(let j=0;j<H;j++){
       const i=b.top+j,y=2+j;if(i>=b.L.length){put(x0+3,y,'~',TN.dim);continue}
       const on=i===b.y;if(on&&!nv.side)fill(x0,y,w-x0,TN.line);
-      put(x0,y,String(on?i+1:Math.abs(i-b.y)).padStart(4),on?ACC:TN.dim,{w:on});
+      put(x0,y,String(i+1).padStart(4),on?ACC:TN.dim,{w:on});
       let px=X-b.dx;L0=X;for(const [t,c] of P[i]||[]){put(px,y,t,c);px+=t.length}L0=0;
     }
     hits.push([2,2+H,p=>{focus='claude';nv.side=false;b.y=Math.min(b.L.length-1,b.top+p.y-2);b.x=Math.max(0,Math.min(b.L[b.y].length-(nv.ins?0:1),b.dx+p.x-X));draw()},x0,w,'area']);
@@ -713,11 +722,18 @@ function vim(w){
   if(nv.msg){const n=Math.min(w-2,nv.msg.length+4);caixa(w-n-1,2,n,'',nv.msg,/^E\d/.test(nv.msg)?TN.red:TN.blue)}
   L1=1e9;
 }
-// aviso quando não há nvim
+// o que falta para o editor abrir
+function instala(){
+  falta=false;raise();if(term||tl.length)splitT(false);term=true;focus='term';busy=2;const id=now;
+  const L=['Instalando o editor','  ✓ Neovim 0.13.0','  ✓ Ícones','  ✓ LazyVim e plugins','Editor instalado. No devtator, abra com F8.'];
+  say.textContent='No devtator, leva um ou dois minutos.';
+  const passo=()=>{const t=leaves(tree).includes(id)&&st(id);if(!t)return;t.tl.push(['',L.shift(),FG]);if(L.length)setTimeout(passo,700);else{if(id===now)busy=0;else OFF[id].busy=0;nonvim=false;document.getElementById('k-no').setAttribute('aria-pressed',false);say.textContent='Pronto. F8 abre o editor.'}draw()};
+  passo();
+}
 function noNvim(){
-  const n=Math.min(56,cols),x=cen(n),L=wrap([['O nvim não está instalado. Instale o Neovim e aperte F8 de novo. O LazyVim pede a versão 0.11.2 ou mais nova.',FG]],n-4),h=L.length+2,y=Math.floor((rows-h)/2);
-  box(x,y,n,h,'aviso');L.forEach((l,i)=>{let px=x+2;for(const [t,f] of l){put(px,y+1+i,t,f,{b:BOX});px+=[...t].length}});
-  blank(x,y+h,n,1);keys(x+2,y+h,'esc fecha');hits=[[0,rows,()=>{falta=false;draw()}]];
+  const n=Math.min(56,cols),x=cen(n),L=wrap([['Falta o Neovim e o LazyVim. O devtator instala tudo num terminal ao lado, sem mexer no seu Neovim. São uns 200 MB. No fim, aperte F8 de novo.',FG]],n-4),h=L.length+2,y=Math.floor((rows-h)/2);
+  box(x,y,n,h,'editor');L.forEach((l,i)=>{let px=x+2;for(const [t,f] of l){put(px,y+1+i,t,f,{b:BOX});px+=[...t].length}});
+  blank(x,y+h,n,1);keys(x+2,y+h,'enter instala   esc agora não');hits=[[0,rows,()=>{falta=false;draw()}]];
 }
 // ---- o gerente ----
 // as sessões de exemplo. s: o estado, m: há quantos minutos, e: as etapas, d: quantas já foram, x: a próxima
@@ -779,7 +795,7 @@ function tabNames(){
 // as abas até a coluna `room`. Sem espaço, os nomes encurtam e depois as mais longe viram uma conta. Devolve onde acaba
 function strip(end){
   // o gerente, depois de aberto, é a primeira aba
-  const e0=cols>=76?12:cols>=60?9:0,boss=mgr||other&&cols>=76,g0=e0+(boss?10:0),room=end-g0;
+  const e0=!edOn&&!nv||cols<60?0:cols>=76?12:9,boss=mgr||other&&cols>=76,g0=e0+(boss?10:0),room=end-g0;
   if(boss){put(e0,0,' gerente ',mgr?BG:FG,{w:mgr,b:mgr?ACC:hot==='boss'?LINE:BAR});hits.push([0,1,()=>{if(!mgr||cols<50)flip()},e0,e0+9,'boss'])}
   if(mgr&&cols<60)return g0; // estreito: só o nome dele
   const N=tabNames(),n=N.length,here=i=>i===cur&&!mgr,cap=(t,m)=>[...t].length>m?[...t].slice(0,m-1).join('')+'…':t,ex=i=>here(i)?4:2;
@@ -887,7 +903,7 @@ function bar(){
   end=chip(end,mgr?'sessões':'diff','F3',seesDiff(),'diff',toggle);
   const dot=anyBusy()&&!seesTerm();end=chip(end,dot?'● terminal':'terminal','F4',seesTerm(),'term',tterm);if(dot)put(end+2,0,'●',GREEN,{b:hot==='term'?LINE:BAR});
   if(cols>=50)end=chip(end,'gerente','F7',mgr,'mgr',flip);
-  if(cols>=60)chip(cols>=76?11:8,'editor','F8',seesEd(),'ed',f8);
+  if(cols>=60&&(edOn||nv))chip(cols>=76?11:8,'editor','F8',seesEd(),'ed',f8);
   const x=strip(end)+1;if(x+branch.length<end)put(x,0,branch,MUTED,{b:BAR});
 }
 function toggle(){
@@ -898,7 +914,7 @@ function logo(x,y){
   const big=cols>=74, art=big?LOGO:word('devtator');
   art.forEach((l,r)=>[...l].forEach((c,j)=>{if(c!==' ')put(x+j,y+r,c,big?(c==='█'?FADE[r]:LINE):[ACC,FADE[1],FADE[2]][r])}));
   if(big&&eye){put(x+EYE,y+2,'▄',ACC);put(x+EYE,y+3,'▀',ACC)}
-  put(x+art[0].length-7,y+art.length,'v0.9.0',ACC,{w:1,i:1});
+  put(x+art[0].length-7,y+art.length,'v0.10.0',ACC,{w:1,i:1});
   return y+art.length;
 }
 const logoW=()=>cols>=74?LOGO[0].length:word('devtator')[0].length;
@@ -1002,6 +1018,7 @@ const OPT=[
  {n:'harness',s:1,v:HARN,get:()=>harn,set:i=>{harn=i;own=''},def:0,h:'Harness que abre na pasta.'},
  {n:'permissão',s:1,v:['pede','não pede'],get:()=>+free,set:i=>{free=!!i;own=''},def:0,h:'Se ele pergunta antes de mudar arquivos e rodar comandos.',warn:()=>free&&'Sem pedir, ele faz tudo sozinho. Use só onde você confia.'},
  {n:'comando',s:1,text:1,get:()=>own||CMDS[harn][+free],put:t=>{own=t},def:'claude',h:'Comando que abre o harness na pasta escolhida.'},
+ {n:'editor',s:1,v:['desligado','ligado'],get:()=>+edOn,set:i=>{edOn=!!i},def:0,h:'Um editor de texto no lugar do harness, com F8. É o Neovim. Se faltar algo, o F8 ajuda a instalar.'},
  {n:'tema',s:2,v:NOMES,get:()=>NOMES.indexOf(TM),set:i=>theme(NOMES[i],LUZ),def:0,h:'Cores de tudo. O terminal usa as do seu, com o fundo dele.'},
  {n:'luz',s:2,v:['escura','clara'],get:()=>+LUZ,set:i=>theme(TM,i),def:0,h:'Versão do tema: automática, escura ou clara.'},
  {n:'modo',s:3,v:['em sequência','lateral'],get:()=>+lat,set:i=>{lat=!!i},def:0,h:'Antigo em cima e novo embaixo, ou um ao lado do outro.'},
@@ -1010,7 +1027,7 @@ const OPT=[
  {n:'modelo',s:4,v:['opus','sonnet','haiku','fable'],get:()=>model,set:i=>{model=i},def:0,h:'Modelo do gerente de sessões.'},
  {n:'permissão',s:4,v:['pede','não pede'],get:()=>+!mok,set:i=>{mok=!i},def:0,h:'Se o gerente manda mensagens sem pedir o seu ok antes.'},
  {n:'outras contas',s:4,text:1,get:()=>dirs||'nenhuma',put:t=>{dirs=t==='nenhuma'?'':t},def:'nenhuma',h:'Outras pastas de configuração do Claude, para o gerente.'}];
-const TEMA=5, first=s=>OPT.findIndex(o=>o.s===s), show=o=>o.text?o.get():o.v[o.get()];
+const TEMA=6, first=s=>OPT.findIndex(o=>o.s===s), show=o=>o.text?o.get():o.v[o.get()];
 const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const match=()=>OPT.map((o,i)=>[o,i]).filter(([o])=>plain(o.n+' '+SEC[o.s]+' '+(o.v||[]).join(' ')+' '+o.h).includes(plain(ask.t)));
 function options(){
@@ -1066,7 +1083,7 @@ function small(X,Y,W,H){
     p(1,1,path,MUTED);p(1,3,'█',ACC);p(2,3,'digite para buscar',MUTED);
     ['api','blog','loja','site',...hid?['.cache','.config']:[]].forEach((n,i)=>{if(!i){p(0,5,' '.repeat(W),FG,{b:BAR});p(0,5,'▌',ACC,{b:BAR})}p(1,5+i,n,FG,{w:!i})});
   }else{ // a sessão
-    p(0,0,' '.repeat(W),FG,{b:BAR});p(0,0,sec===4?' gerente ':' loja ',BG,{b:HUE[0],w:1});if(sec!==4)p(W-7,0,' diff ',sec!==1?BG:FG,{b:sec!==1?ACC:BAR,w:sec!==1});
+    p(0,0,' '.repeat(W),FG,{b:BAR});if(edOn)p(1,0,'editor',FG,{b:BAR});p(edOn?9:0,0,sec===4?' gerente ':' loja ',BG,{b:HUE[0],w:1});if(sec!==4)p(W-7,0,' diff ',sec!==1?BG:FG,{b:sec!==1?ACC:BAR,w:sec!==1});
     const c=sec===1||sec===4?W:sec===2&&W>=48?Math.floor(W*2/5):0; // largura do harness. Sem espaço, fica só o diff
     if(c){
       L1=X+c;const asks=sec===1&&!free,B=H-2;
@@ -1115,7 +1132,7 @@ function keyOpt(n){
   if(n==='ArrowLeft'||n==='ArrowRight'||n==='Enter')turn(n==='ArrowLeft'?-1:1);
 }
 function help(){
-  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado: esquerda ou terminal'],['f7','vai para o gerente de sessões, e volta'],['f8','troca o Claude pelo editor, e volta'],['shift+f3','escolhe a pasta do diff'],['+ e ×','abrem e fecham uma aba, com o mouse'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
+  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado: esquerda ou terminal'],['f7','vai para o gerente de sessões, e volta'],['f8','abre o editor, se ligado em options'],['shift+f3','escolhe a pasta do diff'],['+ e ×','abrem e fecham uma aba, com o mouse'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
   if(mgr)[[6,'dentro do gerente'],[8,'f3','mostra a lista de sessões ao lado'],[9,'f4','mostra o terminal na pasta dele'],[10,'f5','leva o teclado à lista e ao terminal'],[11,'f7','volta para o projeto'],[13,'shift+f3','mostra as mensagens que ele mandou']].forEach(([i,...r])=>R[i]=r);
   const y=Math.floor((rows-26)/2);box(x,y,w,25,'help');
   R.forEach(([a,b],i)=>{if(!a)return;put(x+(b?3:2),y+1+i,a,b?ACC:MUTED,{w:!!b});if(b)put(x+14,y+1+i,b.slice(0,w-16),FG)});
@@ -1176,7 +1193,7 @@ function pick(i){sel=i;if(i===0){menu='options';ed=ask=null;saved=false}if(i===1
 function key(n){
   if(scene==='fim'){go('lista');return}
   if(asking){if(n==='Escape'||n==='Enter')answer(n==='Enter');return}
-  if(falta&&!menu){if(n==='Escape'||n==='Enter'){falta=false;draw()}return}
+  if(falta&&!menu){if(n==='Enter')instala();else if(n==='Escape')falta=false;return draw()}
   if(menu==='options')return keyOpt(n);
   if(menu==='help'){if(n==='Escape'||n==='F2'||n==='Enter')close();return}
   if(menu){
@@ -1253,7 +1270,7 @@ function go(s){scene=s;menu=null;k=0;adding=asking=falta=false;if(s==='claude'&&
 const NAV=['F2','F3','F4','F5','F6','F7','F8','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
 cv.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key==='c'&&scene==='claude'&&!menu&&typing()){e.preventDefault();return key('^C')}
-  if(e.ctrlKey&&(e.key==='h'||e.key==='l')&&inC()&&focus==='claude'&&seesEd()){e.preventDefault();return key('^'+e.key.toUpperCase())}
+  if(e.ctrlKey&&'hlspbze'.includes(e.key)&&inC()&&focus==='claude'&&seesEd()){e.preventDefault();return key('^'+e.key.toUpperCase())}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const tab=e.key==='Tab'&&!e.shiftKey&&!menu&&(dp?rest():scene==='inicio'&&field===0&&ghost())||e.key==='Tab'&&menu==='options'; // só prende o Tab quando ele faz algo
   if(NAV.includes(e.key)||e.key.length===1||tab){e.preventDefault();key(e.shiftKey&&['F3','F5','Tab'].includes(e.key)?'S-'+e.key:e.key)}
@@ -1306,7 +1323,7 @@ on('k-f8',()=>{if(scene!=='claude'||menu)go('claude');nonvim=false;document.getE
 on('k-no',()=>{if(scene!=='claude'||menu)go('claude');nonvim=!nonvim;document.getElementById('k-no').setAttribute('aria-pressed',nonvim);if(nonvim){nv=null;lft=false;f8()}else{falta=false;draw()}});
 on('k-f4',()=>{if(scene!=='claude'||menu)go('claude');tterm()});
 let beat=0;
-if(!still)setInterval(()=>{eye=!eye;if(anyBusy()&&++beat%3===0)for(const i of leaves(tree)){const s=st(i);if(s.busy)s.tl.push(['','GET /frete 200 em '+(8+beat%9)+' ms',MUTED]);if(s.tl.length>200)s.tl.splice(0,100)}if((menu==='menu'||!menu&&scene!=='fim'))draw()},550);
+if(!still)setInterval(()=>{eye=!eye;if(anyBusy()&&++beat%3===0)for(const i of leaves(tree)){const s=st(i);if(s.busy===1)s.tl.push(['','GET /frete 200 em '+(8+beat%9)+' ms',MUTED]);if(s.tl.length>200)s.tl.splice(0,100)}if((menu==='menu'||!menu&&scene!=='fim'))draw()},550);
 let lastW=0;const ro=new ResizeObserver(()=>{if(win.clientWidth!==lastW){lastW=win.clientWidth;requestAnimationFrame(size)}});ro.observe(win);
 theme('devtator',0);
 Promise.all([...['400','700','italic 700'].map(w=>document.fonts.load(w+' 14px "DejaVu Mono"')),document.fonts.load('14px "Icones"','\u{f024b}').catch(()=>{})]).then(size,size);

@@ -1,6 +1,6 @@
 # Guia do devtator
 
-[Instalar](#instalar) · [Teclas](#teclas) · [Abas](#abas) · [Gerente de sessões](#gerente-de-sessões) · [Configurar](#configurar) · [Compilar do código](#compilar-do-código) · [Contribuir](#contribuir)
+[Instalar](#instalar) · [Teclas](#teclas) · [Editor](#editor) · [Abas](#abas) · [Gerente de sessões](#gerente-de-sessões) · [Configurar](#configurar) · [Compilar do código](#compilar-do-código) · [Contribuir](#contribuir)
 
 ## Instalar
 
@@ -24,6 +24,13 @@ Para desinstalar:
 ```sh
 sudo dpkg -r devtator                      # Debian, Ubuntu e derivados
 rm ~/.local/bin/devtator ~/.local/bin/dev  # outras distros
+```
+
+E o editor, se você instalou. Nada disto é do seu Neovim:
+
+```sh
+rm -rf ~/.config/devtator-nvim ~/.local/share/devtator ~/.local/share/devtator-nvim \
+    ~/.local/state/devtator-nvim ~/.cache/devtator-nvim ~/.local/share/fonts/devtator
 ```
 
 ### Windows
@@ -66,7 +73,7 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 | `F4` | Terminal |
 | `F5` | Troca o teclado entre a esquerda (IA ou editor) e o terminal |
 | `F7` | Vai para o gerente e volta |
-| `F8` | Troca a IA pelo editor e volta, sem fechar nenhum |
+| `F8` | Troca a IA pelo editor e volta, sem fechar nenhum, se ele está ligado |
 | `Shift+F3` | Escolhe a pasta do diff |
 | `Ctrl+C` no diff | Copia a seleção. Setas e `PgDn` rolam |
 | `Ctrl+Backspace` | Apaga a palavra inteira, na IA e no terminal |
@@ -90,7 +97,46 @@ Numa pasta sem git, o diff abre o repositório de dentro que mudou por último. 
 
 ## Editor
 
-`F8`, ou o botão `editor`, abre o Neovim no lugar da IA, na pasta do projeto e nas cores do tema. Os dois continuam abertos, e cada aba tem o seu. Com o [LazyVim](https://www.lazyvim.org), que pede o Neovim 0.11.2 ou mais novo, ele já abre com as pastas à vista. O devtator não muda a sua configuração. Os ícones pedem uma Nerd Font no terminal.
+`F8`, ou o botão `editor`, abre o Neovim no lugar da IA, na pasta do projeto e nas cores do tema. Os dois continuam abertos, e cada aba tem o seu.
+
+**Instalar.** No Linux, o `install.sh` pergunta se você quer o editor. Se respondeu não, ligue em `F2` → `options` → `editor` e aperte `F8`: o devtator diz o que falta, e `Enter` instala. São uns 200 MB:
+
+| | |
+|---|---|
+| Neovim | Em `~/.local/share/devtator`, fora do PATH. Se o seu é o 0.11.2 ou mais novo, usa ele |
+| [LazyVim](https://www.lazyvim.org) | Em `~/.config/devtator-nvim`, com as pastas à vista ao abrir |
+| Ícones | Uma fonte só com os símbolos. O terminal procura nela o que falta na sua, que continua a mesma. Feche e abra o terminal depois |
+| `git`, `gcc`, `ripgrep` e `xz` | Pelo `apt`, só os que faltam. Em outras distros, o script diz quais são |
+
+**Teclas.** Com o LazyVim do devtator, o arquivo já abre pronto para escrever, com as teclas do VS Code:
+
+| | |
+|---|---|
+| `Ctrl+S` | Salva |
+| `Ctrl+P` | Busca um arquivo pelo nome |
+| `Ctrl+B` | Mostra e esconde as pastas |
+| `Ctrl+E` | Vai para as pastas e volta ao arquivo. Com o mouse, um clique abre |
+| `Ctrl+F` | Busca no arquivo |
+| `Ctrl+Z` `Ctrl+Y` | Desfaz e refaz |
+| `Ctrl+C` `Ctrl+X` `Ctrl+V` | Copia, recorta e cola. Sem seleção, a linha inteira |
+| `Ctrl+A` | Seleciona tudo |
+| `Shift` + setas | Seleciona |
+| `Ctrl+/` | Comenta a linha |
+| `Alt+↑` `Alt+↓` | Move a linha |
+
+`Esc` leva aos comandos do Vim, como `:q`, que fecha o editor. Um clique ou `i` volta a escrever.
+
+**Quem já usa o Neovim** continua com a sua configuração e as suas teclas: se existe `~/.config/nvim`, é ela que abre, e o LazyVim não é instalado. Para ter a sua própria, crie essa pasta. As mudanças feitas em `~/.config/devtator-nvim` se perdem ao atualizar.
+
+**No Windows**, instale à mão, com `winget install Neovim.Neovim`, e ligue em `options`.
+
+| Problema | Solução |
+|---|---|
+| Quadrados no lugar dos ícones | Feche todas as janelas do terminal e abra de novo. Se continuar, escolha uma Nerd Font nas opções dele |
+| A instalação parou no meio | Aperte `F8` e instale de novo: ela recomeça sozinha |
+| `o Neovim oficial não roda neste sistema` | Acontece no Alpine e em distros antigas. Instale o Neovim pela sua distro |
+
+Num script, `DEVTATOR_COM_EDITOR=1` ou `0` responde à pergunta do `install.sh`.
 
 ## Abas
 

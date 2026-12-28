@@ -77,6 +77,9 @@ pub struct Config {
     pub base_dir: String,
     pub show_hidden: bool,
     pub harness: String,
+    /// O editor, no F8. Se falta no arquivo, vale o que a pessoa respondeu ao instalar.
+    #[serde(default = "wants_editor")]
+    pub editor: bool,
     pub theme: String,
     pub theme_light: Light,
     /// Saiu: `false` virou o tema `terminal`. Só é lida, por `theme::update`.
@@ -96,6 +99,7 @@ impl Default for Config {
             base_dir: DEFAULT_BASE.to_string(),
             show_hidden: false,
             harness: HARNESSES[0].1.to_string(),
+            editor: false,
             theme: theme::DEFAULT.to_string(),
             theme_light: Light::Auto,
             theme_background: None,
@@ -117,7 +121,7 @@ pub struct OptionInfo {
 /// Cada opção do `Config` com a descrição dela.
 /// A descrição é um texto só: vira o comentário do arquivo e a ajuda da tela de opções.
 /// A primeira linha é a explicação, as outras são detalhes.
-pub static OPTIONS: [OptionInfo; 11] = [
+pub static OPTIONS: [OptionInfo; 12] = [
     OptionInfo {
         key: "base_dir",
         desc: if cfg!(windows) {
@@ -137,6 +141,10 @@ pub static OPTIONS: [OptionInfo; 11] = [
         } else {
             "Comando que abre o harness na pasta escolhida.\nRoda com sh -c, então aliases do shell não funcionam aqui."
         },
+    },
+    OptionInfo {
+        key: "editor",
+        desc: "Um editor de texto no lugar do harness, com F8.\nÉ o Neovim. Se faltar algo, o F8 ajuda a instalar.",
     },
     OptionInfo {
         key: "theme",
@@ -192,6 +200,24 @@ pub fn dir() -> PathBuf {
         None => home().join(".config"),
     }
     .join("devtator")
+}
+
+/// Onde ficam os programas e os dados que não são configuração, fora da pasta do devtator.
+pub fn data_dir() -> PathBuf {
+    match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => home().join(".local/share"),
+    }
+}
+
+/// O que a pessoa respondeu ao `install.sh`, que roda antes de existir um `config.toml`.
+fn wants_editor() -> bool {
+    fs::read_to_string(dir().join("editor")).is_ok_and(|text| text.trim() == "true")
+}
+
+/// A configuração de quem abre pela primeira vez.
+pub fn first() -> Config {
+    Config { editor: wants_editor(), ..Config::default() }
 }
 
 pub fn path() -> PathBuf {

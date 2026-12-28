@@ -9,6 +9,7 @@ Qualquer pessoa instala a última versão com uma linha, e publicar uma versão 
 ## Instalar
 
 - `install.sh`, na raiz, baixa a última versão, confere o SHA-256 e instala. No Debian e derivados usa o `.deb`. Nas outras distros, ou sem `sudo`, põe o binário e o link `dev` em `~/.local/bin`.
+- No fim, pergunta se a pessoa quer o editor. Ver `20-instalar-editor.md`.
 - O `.deb` também tem um link fixo: `releases/latest/download/devtator_amd64.deb`. Por isso os nomes dos arquivos não levam a versão.
 - O binário é estático (musl), então não depende da glibc de quem instala.
 - No Windows é o `install.ps1`. Ver `13-windows.md`.
@@ -22,6 +23,10 @@ Qualquer pessoa instala a última versão com uma linha, e publicar uma versão 
 O `.github/workflows/release.yml` roda os testes, gera os pacotes com `scripts/build-deb.sh`, e o `.zip` do Windows numa máquina Windows, e cria a versão no GitHub, com a mensagem da tag como texto. Se os testes falharem num dos dois, nada é publicado. Tag diferente do `Cargo.toml` é recusada.
 
 A cada PR, o `.github/workflows/testes.yml` já roda os mesmos testes nos dois sistemas, e instala no Windows com o `install.ps1`.
+
+### Atualizar o editor
+
+As versões do Neovim, do `tree-sitter` e da fonte ficam no começo do `install.sh`, cada uma com o SHA-256, que o GitHub mostra na página de cada versão. As dos plugins, em `editor/lazy-lock.json`: atualize com `:Lazy update` no editor instalado pelo devtator e copie o `~/.config/devtator-nvim/lazy-lock.json` para lá. Quem já instalou recebe as novas ao rodar o `install.sh` de novo.
 
 O `.deb` não entra no git: fica na página de versões, com as antigas junto.
 
