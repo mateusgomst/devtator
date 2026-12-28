@@ -32,6 +32,8 @@ const F4: &[u8] = b"\x1bOS";
 const F5: &[u8] = b"\x1b[15~";
 const F6: &[u8] = b"\x1b[17~";
 const F7: &[u8] = b"\x1b[18~";
+const F8: &[u8] = b"\x1b[19~";
+const CTRL_D: &[u8] = b"\x04";
 const SHIFT_F3: &[u8] = b"\x1b[1;2R";
 const SHIFT_F5: &[u8] = b"\x1b[15;2~";
 const DOWN: &[u8] = b"\x1b[B";
@@ -84,7 +86,14 @@ echo "$how $id"
 exec cat
 "#;
 
-/// Uma pasta com a configuração, um projeto e o Claude de mentira, que só aparece se for o `harness`.
+/// Um Neovim de mentira: diz onde abriu e repete o que recebe.
+const NVIM: &str = r#"#!/bin/sh
+echo $$ > "$XDG_CONFIG_HOME/nvim.pid"
+echo "EDITOR em ${PWD##*/}"
+exec cat
+"#;
+
+/// Uma pasta com a configuração, um projeto, o Neovim e o Claude de mentira, que só aparece se for o `harness`.
 fn prepare(name: &str, harness: &str) -> PathBuf {
     let tmp = std::env::temp_dir().join(format!("devtator-fecha-{name}-{}", std::process::id()));
     for dir in ["base/proj", "devtator", "bin", "claude"] {
@@ -92,8 +101,10 @@ fn prepare(name: &str, harness: &str) -> PathBuf {
     }
     let config = format!("base_dir = \"{}\"\nharness = \"{harness}\"\n", tmp.join("base").display());
     fs::write(tmp.join("devtator/config.toml"), config).unwrap();
-    fs::write(tmp.join("bin/claude"), CLAUDE).unwrap();
-    fs::set_permissions(tmp.join("bin/claude"), fs::Permissions::from_mode(0o755)).unwrap();
+    for (name, text) in [("bin/claude", CLAUDE), ("bin/nvim", NVIM)] {
+        fs::write(tmp.join(name), text).unwrap();
+        fs::set_permissions(tmp.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+    }
     tmp
 }
 
@@ -201,6 +212,10 @@ fn divisao_segurada_nao_gasta_processador() {
         ("selecao-sem-shell", &[OPEN, F4, b"sleep 1; exit\r", b"\x1b[<0;80;9M", b"\x1b[<32;90;4M"]),
         ("divisao-de-terminais", &[OPEN, F4, F6, ENTER, b"\x1b[<0;106;9M", b"\x1b[<32;99;9M"]),
         ("caminho-do-diff", &[OPEN, F3, b"\x1b[1;2R"]),
+        ("editor", &[OPEN, F8]),
+        ("editor-escondido", &[OPEN, F8, F8]),
+        ("editor-fechado", &[OPEN, F8, CTRL_D]),
+        ("editor-sem-harness", &[OPEN, F8, F8, CTRL_D]),
         ("terminal-surdo", &[OPEN, F4, b"exec sleep 60 <&- >&- 2>&-\r"]),
     ];
     let run = |name: &str, keys: &[&[u8]]| {
@@ -419,7 +434,7 @@ fn resposta_atrasada_nao_suja_a_busca() {
 fn mudar_de_tamanho_sem_parar() {
     const SIZES: [(u16, u16); 9] = [(49, 168), (24, 80), (60, 210), (5, 20), (40, 140), (1, 1), (30, 77), (12, 100), (0, 0)];
     const NOISE: &[u8] = b"while sleep .002; do echo barulho; done\r";
-    let cases: [(&str, &[&[u8]], &[u8]); 10] = [
+    let cases: [(&str, &[&[u8]], &[u8]); 11] = [
         ("janela-busca", &[], b""),
         ("janela-menu", &[ESC], b""),
         ("janela-options", &[ESC, b"\r"], b""),
@@ -428,6 +443,7 @@ fn mudar_de_tamanho_sem_parar() {
         ("janela-terminal", &[OPEN, F4], NOISE),
         ("janela-diff-terminal", &[OPEN, F3, F4], NOISE),
         ("janela-divisoes", &[OPEN, F3, F4, F6, ENTER, F6, DOWN, ENTER], NOISE),
+        ("janela-editor", &[OPEN, F3, F8], b""),
         ("janela-sessao-menu", &[OPEN, F3, F4, F2], b""),
         ("janela-sessao-options", &[OPEN, F3, F4, F2, ENTER], b""),
     ];
@@ -576,11 +592,11 @@ fn projeto_e_gerente_na_mesma_janela() {
     let (tty, mut child) = start(&tmp, &[OPEN], true);
     let mut seen = Seen::new(tty);
     let project = seen.press(b"no projeto\r", "no projeto");
-    assert!(project.starts_with(" proj ×   + ") && project.contains(" gerente F7 "), "{project}");
+    assert!(project.starts_with(" editor F8   proj ×   + ") && project.contains(" gerente F7 "), "{project}");
 
     let manager = seen.press(F7, "1 parada");
     let head = manager.lines().next().unwrap();
-    assert!(head.starts_with(" gerente   proj   + ") && head.contains("gerente F7") && head.contains("sessões F3"), "{manager}");
+    assert!(head.starts_with(" editor F8   gerente   proj   + ") && head.contains("gerente F7") && head.contains("sessões F3"), "{manager}");
     assert!(manager.contains("■ conversa de proj") && !manager.contains("no projeto"), "{manager}");
     seen.press(b"no gerente\r", "no gerente");
     let project = seen.press(F7, "no projeto");
@@ -771,7 +787,7 @@ fn sessao_pedida_abre_na_mesma_conta() {
     seen.press(b"", "começou ");
     ask_to_open(&tmp, "base/proj");
     let manager = seen.press(b"", "conversa de proj");
-    assert!(manager.starts_with(" gerente   proj   + "), "ela vira uma aba: {manager}");
+    assert!(manager.starts_with(" editor F8   gerente   proj   + "), "ela vira uma aba: {manager}");
     assert_eq!(fs::read_dir(other.join("sessions")).unwrap().count(), 2);
     assert!(!tmp.join("claude/sessions").exists());
     drop(seen);
@@ -908,17 +924,17 @@ fn cada_aba_com_o_que_e_dela() {
     // a ordem não muda, e o que é de uma não aparece na outra
     let click = seen.click_on("proj ");
     let project = seen.press(&click, "no projeto");
-    assert!(project.starts_with(" proj ×   api   + ") && project.contains("conta") && !project.contains("na api"), "{project}");
+    assert!(project.starts_with(" editor F8   proj ×   api   + ") && project.contains("conta") && !project.contains("na api"), "{project}");
     let plus = seen.click_on("+ ");
     seen.press(&plus, "digite para buscar");
     seen.press(b"site\r", " proj   api   site ×   + ");
     let click = seen.click_on("api ");
     let api = seen.press(&click, "na api");
-    assert!(api.starts_with(" proj   api ×   site   + "), "{api}");
+    assert!(api.starts_with(" editor F8   proj   api ×   site   + "), "{api}");
 
     // do gerente, a lista leva até a aba. E elas continuam em cima, nenhuma à vista
     let manager = seen.press(F7, "3 paradas");
-    assert!(manager.starts_with(" gerente   proj   api   site   + "), "{manager}");
+    assert!(manager.starts_with(" editor F8   gerente   proj   api   site   + "), "{manager}");
     let line = seen.click_on("conversa de proj");
     seen.press(&line, "aberta nesta janela");
     seen.press(ENTER, "no projeto");
@@ -998,7 +1014,7 @@ fn fechar_uma_aba_pergunta() {
     seen.press(&close, "Fechar api?");
     let click = seen.click_on("fechar  │");
     let start = Instant::now();
-    seen.press_until(&click, "a aba sumir", |text| text.starts_with(" proj ×   + "));
+    seen.press_until(&click, "a aba sumir", |text| text.starts_with(" editor F8   proj ×   + "));
     assert!(start.elapsed() < Duration::from_secs(1), "a aba esperou o harness sair");
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(children(&child), 2); // ele ainda está saindo, fora da vista
@@ -1037,7 +1053,7 @@ fn a_aba_termina_sozinha() {
     kill(&child);
     let text = seen.press(b"", "fechou com erro");
     assert!(!text.contains("Fechar api?"), "{text}");
-    seen.press_until(ESC, "sobrar uma", |text| text.starts_with(" proj ×   + ") && !text.contains("erro"));
+    seen.press_until(ESC, "sobrar uma", |text| text.starts_with(" editor F8   proj ×   + ") && !text.contains("erro"));
     drop(seen);
     wait_exit(&mut child);
     fs::remove_dir_all(&tmp).unwrap();
@@ -1060,5 +1076,91 @@ fn cinco_abas_paradas() {
     assert!(spent < 5, "gastou {spent} de 200 centésimos parado");
     drop(seen);
     wait_exit(&mut child);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// F8 vai e volta, e cada lado fica como estava. O F5 devolve o teclado a quem está na esquerda.
+#[test]
+fn o_editor_no_lugar_do_harness() {
+    let tmp = prepare("editor", "cat");
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    seen.press(b"no harness", "no harness");
+    let editor = seen.press(F8, "EDITOR em proj");
+    assert!(!editor.contains("no harness"), "{editor}");
+    seen.press(b"no editor", "no editor");
+    let harness = seen.press(F8, "no harness");
+    assert!(!harness.contains("EDITOR"), "{harness}");
+    let button = seen.click_on("editor F8");
+    seen.press(&button, "no editor");
+    seen.press(F4, "terminal F4");
+    seen.tty.write_all(F5).unwrap();
+    seen.press(b" de novo", "no editor de novo");
+
+    // sair avisa antes, e Esc desiste
+    seen.press(F2, "escolher");
+    seen.press(UP, "escolher");
+    seen.press(ENTER, "sai sem salvar o editor");
+    seen.press(ESC, "no editor de novo");
+    let close = seen.click_on("×");
+    seen.press(&close, "texto não salvo");
+    seen.press(ESC, "no editor de novo");
+
+    // fechar o editor volta ao harness, e o próximo F8 abre um novo
+    seen.tty.write_all(ENTER).unwrap();
+    seen.press(CTRL_D, "no harness");
+    let new = seen.press(F8, "EDITOR em proj");
+    assert!(!new.contains("no editor"), "{new}");
+    drop(seen);
+    wait_exit(&mut child);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Cada aba tem o seu editor. O harness que termina espera ele fechar, e fechar a aba leva os dois.
+#[test]
+fn um_editor_por_aba() {
+    let tmp = prepare("editor-abas", "cat");
+    fs::create_dir(tmp.join("base/api")).unwrap();
+    let (tty, mut child) = start(&tmp, &[OPEN], true);
+    let mut seen = Seen::new(tty);
+    seen.press(F8, "EDITOR em proj");
+    let plus = seen.click_on("+ ");
+    seen.press(&plus, "digite para buscar");
+    let api = seen.press(b"api\r", "api ×");
+    assert!(!api.contains("EDITOR"), "{api}");
+    seen.press(b"na api", "na api");
+    // o harness da api termina com o editor dela escondido: ele aparece, e a aba fica
+    seen.press(F8, "EDITOR em api");
+    seen.press(F8, "na api");
+    seen.tty.write_all(ENTER).unwrap();
+    seen.press(CTRL_D, "EDITOR em api");
+    let still = seen.press(F8, "EDITOR em api");
+    assert!(still.contains("api ×"), "{still}");
+    let proj = seen.press(CTRL_D, "EDITOR em proj");
+    assert!(!proj.contains("api"), "{proj}");
+    assert_eq!(children(&child), 2);
+
+    let close = seen.click_on("×");
+    seen.press(&close, "É a última");
+    seen.tty.write_all(ENTER).unwrap();
+    assert_eq!(seen.wait_exit(&mut child), Some(0));
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Fechar a janela leva o editor, à vista ou escondido.
+#[test]
+fn com_o_editor_aberto() {
+    closes("editor-fecha", &[OPEN, F8], true);
+    closes("editor-fecha-sem-sighup", &[OPEN, F8, F4, F8], false);
+    let (tty, child, tmp) = open("editor-orfao", &[OPEN, F8, F8], true);
+    let pid = fs::read_to_string(tmp.join("nvim.pid")).unwrap();
+    assert!(alive(pid.trim()));
+    drop(tty);
+    ends("editor-orfao", child);
+    let start = Instant::now();
+    while alive(pid.trim()) {
+        assert!(start.elapsed() < Duration::from_secs(5), "o editor continuou rodando");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     fs::remove_dir_all(&tmp).unwrap();
 }

@@ -1,7 +1,7 @@
 //! O harness aberto dentro do devtator.
 //!
 //! O harness roda num pseudo-terminal e desenha num emulador na memória. O devtator monta a tela:
-//! o header em cima, o harness embaixo e, se você pedir, o git diff e um terminal ao lado. Só o que
+//! o header em cima, o harness ou o editor embaixo e, se você pedir, o git diff e um terminal ao lado. Só o que
 //! mudou de um quadro para o outro vai para o terminal de verdade.
 //!
 //! A janela pode ter várias salas: uma por aba, e a do gerente. Uma está à vista, e as outras continuam
@@ -36,7 +36,7 @@ use crate::sys::Keyboard;
 use crate::tabs::{Hit, Strip, names, split_label};
 use crate::term::Term;
 use crate::theme::{CURSOR_BACK, Theme, cut, wrap};
-use crate::{ask, Action, App, BLINK, Target, clipboard, config, projects, sys, talks, usage};
+use crate::{ask, Action, App, BLINK, Target, clipboard, config, editor, projects, sys, talks, usage};
 
 /// As teclas do devtator nos terminais comuns, no console do Linux e no protocolo novo de teclado.
 const F2: [&[u8]; 4] = [b"\x1bOQ", b"\x1b[12~", b"\x1b[[B", b"\x1b[Q"];
@@ -45,6 +45,7 @@ const F4: [&[u8]; 4] = [b"\x1bOS", b"\x1b[14~", b"\x1b[[D", b"\x1b[S"];
 const F5: [&[u8]; 2] = [b"\x1b[15~", b"\x1b[[E"];
 const F6: [&[u8]; 1] = [b"\x1b[17~"];
 const F7: [&[u8]; 1] = [b"\x1b[18~"];
+const F8: [&[u8]; 1] = [b"\x1b[19~"];
 const SHIFT_F3: [&[u8]; 2] = [b"\x1b[1;2R", b"\x1b[13;2~"];
 const SHIFT_F5: [&[u8]; 1] = [b"\x1b[15;2~"];
 const CTRL_C: u8 = 0x03;
@@ -69,6 +70,8 @@ const MIN_ROWS: u16 = 8;
 const MIN_SPLIT: u16 = 76;
 /// Com menos colunas, o botão do gerente some: o espaço é do nome do projeto, ou do dele.
 const MIN_MANAGER: u16 = 50;
+/// Com menos colunas, o botão do editor também some.
+const MIN_EDITOR: u16 = 60;
 /// Colunas mínimas de cada lado da divisão.
 const MIN_HARNESS: u16 = 38;
 const MIN_SIDE: u16 = 32;
@@ -98,6 +101,7 @@ const QUIT_WAIT: Duration = Duration::from_secs(3);
 /// Quanto esperar o outro terminal entregar o gerente, e de quanto em quanto tempo olhar.
 pub const BRING_WAIT: Duration = Duration::from_secs(10);
 const BRING_EVERY: Duration = Duration::from_millis(200);
+const NO_EDITOR: &str = "O nvim não está instalado. Instale o Neovim e aperte F8 de novo. O LazyVim pede a versão 0.11.2 ou mais nova.";
 const BRINGING: &str = "Trazendo o gerente para cá...";
 /// Depois que algo escreve, quanto esperar para reler a branch.
 const INFO_WAIT: Duration = Duration::from_secs(1);
@@ -115,6 +119,8 @@ fn title(label: &str) -> String {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Pane {
     Harness,
+    /// No lugar do harness.
+    Editor,
     Shell(Id),
 }
 
@@ -137,6 +143,7 @@ struct Open {
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Layout {
     header: bool,
+    /// O lado esquerdo, de quem estiver nele: o harness ou o editor.
     harness: Rect,
     /// Coluna da divisão.
     split: Option<u16>,
@@ -217,6 +224,7 @@ fn bar_at(y: u16, height: u16) -> f32 {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Button {
+    Editor,
     /// Do projeto para o gerente, e de volta.
     Manager,
     Shell,
@@ -258,6 +266,23 @@ fn buttons_start(cols: u16, look: Buttons) -> u16 {
     buttons(cols, look).last().map_or(cols, |button| button.3)
 }
 
+/// O botão do editor, na ponta esquerda: a tecla e a largura. Zero = não cabe.
+fn editor_button(cols: u16) -> (&'static str, u16) {
+    match cols {
+        MIN_SPLIT.. => ("F8", 11),
+        MIN_EDITOR.. => ("", 8),
+        _ => ("", 0),
+    }
+}
+
+/// A coluna em que as abas começam.
+fn tabs_start(cols: u16) -> u16 {
+    match editor_button(cols).1 {
+        0 => 0,
+        w => w + 1,
+    }
+}
+
 // ---- teclado e mouse ----
 
 #[derive(Debug, PartialEq)]
@@ -278,6 +303,7 @@ enum Input {
     /// A pasta do diff ou, com o gerente, o registro das mensagens dele.
     Other,
     Manager,
+    Editor,
     /// Código do botão, coluna e linha a partir de zero, e se soltou.
     Mouse(u16, u16, u16, bool),
 }
@@ -341,6 +367,7 @@ fn split_input(bytes: &[u8], replies: bool) -> (Vec<Input>, Vec<u8>) {
             .or_else(|| starts(&F5).map(|k| (Input::Swap(k), k)))
             .or_else(|| starts(&F6).map(|k| (Input::ShellMenu(k), k)))
             .or_else(|| starts(&F7).map(|k| (Input::Manager, k)))
+            .or_else(|| starts(&F8).map(|k| (Input::Editor, k)))
             .or_else(|| starts(&SHIFT_F3).map(|k| (Input::Other, k)))
             .or_else(|| starts(&SHIFT_F5).map(|k| (Input::Next(k), k)));
         if let Some((input, key)) = key {
@@ -463,6 +490,12 @@ struct Room {
     info_at: Option<Instant>,
 
     harness: Term,
+    /// O harness terminou com o editor aberto: a sala espera o editor fechar.
+    ended: Option<ExitStatus>,
+    /// Só existe depois do primeiro F8. Fora da vista, continua rodando.
+    editor: Option<Term>,
+    /// O editor está no lugar do harness.
+    editor_open: bool,
     /// Quando pedimos ao harness para fechar.
     closing: Option<Instant>,
     /// Só existe depois do primeiro F4. Escondido, continua rodando.
@@ -618,6 +651,9 @@ impl Room {
             branch: config::git_branch(dir),
             info_at: None,
             harness: Term::open(cmd, dir, (cols, rows), modes)?,
+            ended: None,
+            editor: None,
+            editor_open: false,
             closing: None,
             shells: None,
             shell_open: false,
@@ -634,10 +670,16 @@ impl Room {
         })
     }
 
-    /// O programa daquele lado. Se o terminal já fechou, é o harness.
+    /// Quem está do lado esquerdo.
+    fn left(&self) -> Pane {
+        if self.editor_open { Pane::Editor } else { Pane::Harness }
+    }
+
+    /// O programa daquele lado. Se ele já fechou, é o harness.
     fn pane(&self, pane: Pane) -> &Term {
         match pane {
             Pane::Shell(id) => self.shells.as_ref().and_then(|s| s.get(id)).unwrap_or(&self.harness),
+            Pane::Editor => self.editor.as_ref().unwrap_or(&self.harness),
             Pane::Harness => &self.harness,
         }
     }
@@ -645,6 +687,7 @@ impl Room {
     fn pane_mut(&mut self, pane: Pane) -> &mut Term {
         match pane {
             Pane::Shell(id) => self.shells.as_mut().and_then(|s| s.get_mut(id)).unwrap_or(&mut self.harness),
+            Pane::Editor => self.editor.as_mut().unwrap_or(&mut self.harness),
             Pane::Harness => &mut self.harness,
         }
     }
@@ -660,7 +703,7 @@ impl Room {
 
     /// O terminal que está com o teclado, ou o último que esteve.
     fn active(&self) -> Pane {
-        self.shells.as_ref().map_or(Pane::Harness, |s| Pane::Shell(s.active))
+        self.shells.as_ref().map_or(self.left(), |s| Pane::Shell(s.active))
     }
 
     /// Onde ficou cada terminal.
@@ -674,8 +717,8 @@ impl Room {
     /// A área de um programa, se ela está à vista.
     fn area(&self, at: &Layout, pane: Pane) -> Option<Rect> {
         match pane {
-            Pane::Harness => (!at.covered()).then_some(at.harness),
             Pane::Shell(id) => self.place(at).pane(id),
+            _ => (pane == self.left() && !at.covered()).then_some(at.harness),
         }
     }
 
@@ -684,16 +727,18 @@ impl Room {
         !at.shows_shell() && self.shells.as_ref().is_some_and(Shells::busy)
     }
 
-    /// O harness e todos os terminais.
+    /// O harness, o editor e todos os terminais.
     fn panes(&self) -> Vec<Pane> {
-        std::iter::once(Pane::Harness).chain(self.shell_ids().into_iter().map(Pane::Shell)).collect()
+        std::iter::once(Pane::Harness).chain(self.editor.as_ref().map(|_| Pane::Editor)).chain(self.shell_ids().into_iter().map(Pane::Shell)).collect()
     }
 
     /// Pede ao harness para fechar. Se ele não sair, o `tick` encerra.
     fn close(&mut self) {
         if self.closing.is_none() {
             self.closing = Some(Instant::now());
-            self.harness.signal(sys::SIGTERM);
+            if self.ended.is_none() {
+                self.harness.signal(sys::SIGTERM);
+            }
         }
     }
 }
@@ -869,7 +914,8 @@ impl Session<'_> {
         let manager = rooms(&self.room, &self.others).any(|room| room.panel.is_some()).then_some(front);
         let at = if front { self.others.last().map_or(0, |room| room.id) } else { self.room.id };
         let (cols, look) = (self.size.0, self.buttons());
-        Strip::new(&all, at, manager, buttons_start(cols, look).saturating_sub(1), cols)
+        let left = tabs_start(cols);
+        Strip::new(&all, at, manager, buttons_start(cols, look).saturating_sub(left + 1), cols).moved(left)
     }
 
     /// O nome da sala na aba dela.
@@ -932,8 +978,10 @@ impl Session<'_> {
     /// O que a pessoa precisa saber antes de fechar a sala `id`.
     fn warnings(&self, id: usize) -> Vec<&'static str> {
         let busy = rooms(&self.room, &self.others).any(|room| room.id == id && room.shells.as_ref().is_some_and(Shells::busy));
+        let editor = rooms(&self.room, &self.others).any(|room| room.id == id && room.editor.is_some());
         [
             (talks::can_resume(&self.app.config.harness), "A conversa fica salva em \"continuar\"."),
+            (editor, "O editor está aberto, e texto não salvo nele se perde."),
             (busy, "Há um comando rodando no terminal, e ele será encerrado."),
             (self.others.is_empty(), "É a última: o devtator fecha junto."),
         ]
@@ -1096,7 +1144,8 @@ impl Session<'_> {
         let mut room = self.others.remove(at);
         self.pop = self.pop.take().filter(|pop| !matches!(pop, Pop::Close(asked) if *asked == id));
         self.asked = self.asked.filter(|asked| asked.0 != id);
-        for shell in room.shells.take().into_iter().flat_map(Shells::into_terms) {
+        let shells = room.shells.take().into_iter().flat_map(Shells::into_terms);
+        for shell in shells.chain(room.editor.take()) {
             shell.signal(sys::SIGHUP);
             self.ending.push((shell, Instant::now()));
         }
@@ -1108,8 +1157,36 @@ impl Session<'_> {
         self.dirty = true;
     }
 
-    /// Tira da tela os terminais desta sala que terminaram.
+    /// O harness da sala `id` terminou com o editor aberto: o que não foi salvo segura a sala.
+    fn hold(&mut self, id: usize, status: ExitStatus) -> bool {
+        let here = id == self.room.id;
+        let Some(room) = self.room_mut(id).filter(|room| room.editor.is_some() && room.closing.is_none()) else { return false };
+        room.ended = Some(status);
+        if here {
+            self.show_left(Pane::Editor);
+        } else {
+            room.editor_open = true;
+            if room.typing == Pane::Harness {
+                room.typing = Pane::Editor;
+            }
+        }
+        self.drain(id);
+        true
+    }
+
+    /// As salas que só esperavam o editor, e ele fechou.
+    fn released(&self) -> Vec<(usize, ExitStatus)> {
+        let free = |room: &&Room| room.editor.is_none() || room.closing.is_some();
+        rooms(&self.room, &self.others).filter(free).filter_map(|room| Some((room.id, room.ended?))).collect()
+    }
+
+    /// Tira da tela os terminais desta sala que terminaram, e o editor.
     fn reap(&mut self) {
+        match self.room.editor.as_ref().map(Term::state) {
+            Some(sys::State::Ended(_)) => self.end_editor(),
+            Some(sys::State::Stopped) => self.room.pane(Pane::Editor).signal(sys::SIGCONT),
+            Some(sys::State::Running) | None => {}
+        }
         for id in self.room.shell_ids() {
             match self.room.pane(Pane::Shell(id)).state() {
                 sys::State::Ended(_) => {
@@ -1187,7 +1264,7 @@ impl Session<'_> {
             (self.room.panel_open, self.room.on_side) = (!shown, false);
             self.raise(false);
             if !shown && !self.layout().shows_diff() {
-                self.focus(Pane::Harness); // o terminal, com o teclado, cobria a lista
+                self.focus(self.room.left()); // o terminal, com o teclado, cobria a lista
             }
             return;
         }
@@ -1201,7 +1278,7 @@ impl Session<'_> {
                 self.room.diff = open.or_else(|| Diff::new(&self.room.diff_dir).ok());
                 self.raise(false);
                 if !self.layout().shows_diff() {
-                    self.focus(Pane::Harness); // o terminal, com o teclado, cobria o diff
+                    self.focus(self.room.left()); // o terminal, com o teclado, cobria o diff
                 }
             }
         }
@@ -1236,7 +1313,7 @@ impl Session<'_> {
         if !self.layout().shows_shell() {
             return self.show_shell();
         }
-        self.focus(Pane::Harness);
+        self.focus(self.room.left());
         (self.room.shell_open, self.dirty) = (false, true);
     }
 
@@ -1257,7 +1334,7 @@ impl Session<'_> {
 
     /// Passa o teclado para o próximo terminal.
     fn next_shell(&mut self) {
-        let shown = self.layout().shows_shell() && self.room.typing != Pane::Harness;
+        let shown = self.layout().shows_shell() && matches!(self.room.typing, Pane::Shell(_));
         match self.room.shells.as_ref().map(Shells::next) {
             Some(id) if shown => self.focus(Pane::Shell(id)),
             _ => self.show_shell(),
@@ -1281,7 +1358,7 @@ impl Session<'_> {
     fn end_shell(&mut self, id: Id) -> Option<Term> {
         let near = self.room.shells.as_mut()?.leave(id);
         if self.room.typing == Pane::Shell(id) {
-            self.focus(near.map_or(Pane::Harness, Pane::Shell)); // antes de sair: desfaz os ajustes dele
+            self.focus(near.map_or(self.room.left(), Pane::Shell)); // antes de sair: desfaz os ajustes dele
         }
         let term = self.room.shells.as_mut()?.take(id);
         if near.is_none() {
@@ -1305,6 +1382,65 @@ impl Session<'_> {
             term.signal(sys::SIGHUP);
             self.ending.push((term, Instant::now()));
         }
+    }
+
+    // ---- o editor ----
+
+    /// Troca o harness pelo editor, e de volta. Nenhum dos dois fecha. Na primeira vez, abre o editor.
+    fn toggle_editor(&mut self) {
+        if self.room.area(&self.layout(), Pane::Editor).is_some() {
+            if self.room.ended.is_none() {
+                self.show_left(Pane::Harness);
+            }
+            return;
+        }
+        if self.room.editor.is_none() {
+            if !config::is_installed(editor::PROGRAM) {
+                return self.note(NO_EDITOR.into());
+            }
+            let at = layout(self.size, Open { diff: None, shell: false, ..self.open() }).harness;
+            let at = if self.layout().covered() { at } else { self.layout().harness };
+            let cmd = editor::command(&self.app.theme);
+            match Term::open(&cmd, &self.room.dir, (at.width, at.height), &self.modes) {
+                Ok(term) => self.room.editor = Some(term),
+                Err(e) => return self.note(format!("Não consegui abrir o editor: {e}")),
+            }
+        }
+        // em janela estreita, o diff ou a lista cobriria este lado
+        if layout(self.size, Open { typing: false, ..self.open() }).covered() {
+            self.room.panel_open = false;
+            if let Some(diff) = self.room.diff.take() {
+                self.room.diff_dir = diff.dir().to_path_buf();
+                diff.close();
+            }
+        }
+        self.show_left(Pane::Editor);
+    }
+
+    /// Mostra o harness ou o editor do lado esquerdo e passa o teclado para ele.
+    fn show_left(&mut self, pane: Pane) {
+        if matches!(self.grab, Grab::Pane(Pane::Harness | Pane::Editor)) {
+            self.let_go();
+        }
+        self.room.editor_open = pane == Pane::Editor;
+        self.focus(pane);
+        self.dirty = true;
+    }
+
+    /// O editor terminou.
+    fn end_editor(&mut self) {
+        if matches!(self.grab, Grab::Pane(Pane::Editor)) {
+            self.let_go();
+        }
+        self.room.editor_open = false;
+        if self.room.typing == Pane::Editor {
+            self.focus(Pane::Harness); // antes de sair: desfaz os ajustes dele
+        }
+        self.room.editor = None;
+        let gone = (self.room.id, Pane::Editor);
+        self.asked = self.asked.filter(|(room, pane, _)| (*room, *pane) != gone);
+        self.dirty = true;
+        sys::give_back();
     }
 
     // ---- desenho ----
@@ -1369,7 +1505,7 @@ impl Session<'_> {
             }
             let typing = match self.room.typing {
                 _ if self.room.on_side => at.diff,
-                Pane::Harness => Some(at.harness),
+                Pane::Harness | Pane::Editor => Some(at.harness),
                 Pane::Shell(id) => place.panes.iter().find(|p| p.0 == id).map(|p| p.1),
             };
             if let Some(area) = typing {
@@ -1377,10 +1513,11 @@ impl Session<'_> {
             }
             let mut cursor = None;
             let shells = self.room.shells().map(|(id, term)| (Pane::Shell(id), term));
-            for (pane, term) in std::iter::once((Pane::Harness, &self.room.harness)).chain(shells) {
+            let left = self.room.left();
+            for (pane, term) in std::iter::once((left, self.room.pane(left))).chain(shells) {
                 let area = match pane {
-                    Pane::Harness => (!at.covered()).then_some(at.harness),
                     Pane::Shell(id) => place.pane(id),
+                    _ => (!at.covered()).then_some(at.harness),
                 };
                 let Some(area) = area else { continue };
                 term.draw(buf, t, area);
@@ -1400,6 +1537,7 @@ impl Session<'_> {
                     },
                     branch: self.room.branch.as_deref(),
                     look,
+                    editor: self.room.area(&at, Pane::Editor).is_some(),
                     shell: at.shows_shell(),
                     side: at.shows_diff(),
                     menu: self.menu.is_some(),
@@ -1444,14 +1582,14 @@ impl Session<'_> {
     fn draw_at(&self) -> Option<Instant> {
         let shell = self.room.shell_open && self.room.shells().any(|(_, term)| term.filter.sync);
         // o que a pessoa acabou de fazer não espera o quadro de um programa ficar pronto
-        let wait = if !self.hurry && (self.room.harness.filter.sync || shell) { SYNC_WAIT } else { FRAME };
+        let wait = if !self.hurry && (self.room.pane(self.room.left()).filter.sync || shell) { SYNC_WAIT } else { FRAME };
         self.dirty.then(|| self.drawn + wait)
     }
 
     /// O tamanho que cada programa deve ter agora. O que está escondido fica com o que tinha.
     fn wanted(&self, pane: Pane) -> Option<(u16, u16)> {
         let at = self.layout();
-        let area = if pane == Pane::Harness { Some(at.harness) } else { self.room.area(&at, pane) };
+        let area = if pane == self.room.left() { Some(at.harness) } else { self.room.area(&at, pane) };
         area.map(|r| (r.width, r.height))
     }
 
@@ -1510,18 +1648,15 @@ impl Session<'_> {
                 }
                 self.reap();
                 let states: Vec<_> = rooms(&self.room, &self.others)
+                    .filter(|room| room.ended.is_none()) // depois de recolhido, o número já não é dele
                     .map(|room| (room.id, room.harness.closed, room.harness.state()))
                     .collect();
                 for (id, closed, state) in states {
                     match state {
+                        sys::State::Ended(status) if self.hold(id, status) => {}
                         sys::State::Ended(status) => {
                             if let Some(status) = self.leave_room(id, status) {
-                                // uma aba fechada agora há pouco: ninguém mais encerraria um harness travado
-                                while !self.ending.is_empty() {
-                                    self.end();
-                                    std::thread::sleep(Duration::from_millis(10));
-                                }
-                                return Ok(status);
+                                return Ok(self.last_words(status));
                             }
                         }
                         sys::State::Stopped if id == self.room.id => self.suspend()?,
@@ -1529,6 +1664,11 @@ impl Session<'_> {
                         sys::State::Running if closed => std::thread::sleep(Duration::from_millis(10)),
                         sys::State::Running => {}
                     }
+                }
+            }
+            for (id, status) in self.released() {
+                if let Some(status) = self.leave_room(id, status) {
+                    return Ok(self.last_words(status));
                 }
             }
             if ready.keys && self.menu.is_none() && self.pop.is_none() {
@@ -1546,6 +1686,15 @@ impl Session<'_> {
             self.hurry |= ready.keys && self.dirty && (ours || !waiting);
             self.tick();
         }
+    }
+
+    /// Uma aba fechada agora há pouco: depois daqui, ninguém mais encerraria um harness travado.
+    fn last_words(&mut self, status: ExitStatus) -> ExitStatus {
+        while !self.ending.is_empty() {
+            self.end();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        status
     }
 
     /// Cuida do que já saiu da tela e ainda está fechando. Quem não sai a tempo é encerrado.
@@ -1589,7 +1738,7 @@ impl Session<'_> {
         }
         self.end();
         for room in rooms(&self.room, &self.others) {
-            if room.closing.is_some_and(|t| t.elapsed() > QUIT_WAIT) {
+            if room.ended.is_none() && room.closing.is_some_and(|t| t.elapsed() > QUIT_WAIT) {
                 room.harness.signal(sys::SIGKILL);
             }
         }
@@ -1666,24 +1815,25 @@ impl Session<'_> {
                 Input::Side => self.toggle_side(),
                 Input::Shell => self.toggle_shell(),
                 Input::Manager => self.swap(),
+                Input::Editor => self.toggle_editor(),
                 // com o gerente são três lugares: a conversa, a lista e o terminal
                 Input::Swap(_) if self.room.on_side && self.room.panel.is_some() && self.layout().shows_shell() => {
                     self.focus(self.room.active());
                 }
                 Input::Swap(_) if self.room.on_side => self.focus(self.room.typing),
-                Input::Swap(_) if self.room.panel.is_some() && self.room.typing == Pane::Harness && self.layout().shows_diff() => {
+                Input::Swap(_) if self.room.panel.is_some() && self.room.typing == self.room.left() && self.layout().shows_diff() => {
                     self.enter_side();
                 }
                 Input::Swap(key) => match (self.room.typing, &self.room.shells) {
-                    (Pane::Shell(_), _) => self.focus(Pane::Harness),
-                    (Pane::Harness, Some(_)) => self.show_shell(),
-                    (Pane::Harness, None) => self.press(key),
+                    (Pane::Shell(_), _) => self.focus(self.room.left()),
+                    (_, Some(_)) => self.show_shell(),
+                    (_, None) => self.press(key),
                 },
                 Input::Next(key) if self.room.shells.is_none() => self.press(key),
                 Input::Next(_) => self.next_shell(),
                 Input::ShellMenu(key) => match self.room.typing {
-                    Pane::Harness => self.press(key),
                     Pane::Shell(id) => self.open_shell_menu(id, None),
+                    _ => self.press(key),
                 },
                 Input::Other => self.turn_side(),
                 Input::Mouse(b, x, y, up) => self.mouse(b, x, y, up),
@@ -1773,6 +1923,9 @@ impl Session<'_> {
         if at.header && y == 0 {
             let (cols, look) = (self.size.0, self.buttons());
             let button = buttons(cols, look).iter().find(|b| (b.3..b.3 + b.4).contains(&x)).map(|b| b.0);
+            if x < editor_button(cols).1 {
+                return Spot::Button(Button::Editor);
+            }
             let tab = || self.strip().at(x).map_or(Spot::None, Spot::Tabs);
             return button.map_or_else(tab, Spot::Button);
         }
@@ -1790,7 +1943,7 @@ impl Session<'_> {
                 let line = place.line_at(here, press).map(Spot::Line);
                 line.or(place.at(here).map(|id| Spot::Pane(Pane::Shell(id)))).unwrap_or(Spot::None)
             }
-            _ if inside(self.room.area(at, Pane::Harness)) => Spot::Pane(Pane::Harness),
+            _ if inside(self.room.area(at, self.room.left())) => Spot::Pane(self.room.left()),
             _ => Spot::None,
         }
     }
@@ -1896,6 +2049,7 @@ impl Session<'_> {
                 Spot::Button(Button::Menu) => self.open_menu(),
                 Spot::Button(Button::Side) => self.toggle_side(),
                 Spot::Button(Button::Manager) => self.swap(),
+                Spot::Button(Button::Editor) => self.toggle_editor(),
                 Spot::Button(Button::Shell) => self.toggle_shell(),
                 Spot::Split => {
                     self.grab = Grab::Split;
@@ -1976,7 +2130,7 @@ impl Session<'_> {
         if self.room.bar <= 0.0 {
             self.focus(self.room.active());
         } else if self.room.bar >= 1.0 {
-            self.focus(Pane::Harness);
+            self.focus(self.room.left());
         }
     }
 
@@ -2152,6 +2306,7 @@ impl Session<'_> {
     }
 
     fn menu_input(&mut self) -> io::Result<()> {
+        let unsaved = rooms(&self.room, &self.others).any(|room| room.editor.is_some());
         let menu_button = buttons(self.size.0, self.buttons())[0];
         // com zero, o `use-dev-tty` do crossterm nem olha o teclado
         while let Some(event) = ask::event(Duration::from_millis(1))? {
@@ -2176,6 +2331,9 @@ impl Session<'_> {
             match answer {
                 Answer::None => {}
                 Answer::Back => self.menu = None,
+                Answer::Quit if unsaved && !open.menu.asked() => {
+                    open.menu.ask("enter de novo sai sem salvar o editor".into());
+                }
                 Answer::Quit if !self.others.is_empty() && !open.menu.asked() => {
                     open.menu.ask(format!("enter de novo fecha as {} sessões", self.others.len() + 1));
                 }
@@ -2220,6 +2378,7 @@ struct Header<'a> {
     branch: Option<&'a str>,
     look: Buttons,
     /// O que está à vista: o botão fica aceso.
+    editor: bool,
     shell: bool,
     side: bool,
     menu: bool,
@@ -2248,8 +2407,11 @@ impl Header<'_> {
             put(buf, x, 0, t.span(t.muted, branch.to_string()));
         }
 
-        for (id, name, key, x, w) in buttons(cols, self.look) {
+        let (key, w) = editor_button(cols);
+        let editor = (w > 0).then_some((Button::Editor, "editor", key, 0, w));
+        for (id, name, key, x, w) in buttons(cols, self.look).into_iter().chain(editor) {
             let on = match id {
+                Button::Editor => self.editor,
                 Button::Shell => self.shell,
                 Button::Side => self.side,
                 Button::Menu => self.menu,
@@ -2285,7 +2447,7 @@ fn draw_note(f: &mut Frame, t: &Theme, text: &str, bring: bool, wait: bool) {
     let h = (lines.len() as u16 + 2).min(area.height);
     let rect = Rect { x: letters::center(area, w), y: (area.height - h) / 2, width: w, height: h };
     t.fill_box(f, rect);
-    f.render_widget(t.panel(t.line).title_top(t.name("gerente")), rect);
+    f.render_widget(t.panel(t.line).title_top(t.name(if bring || wait { "gerente" } else { "aviso" })), rect);
     let buf = f.buffer_mut();
     for (y, line) in (rect.y + 1..rect.bottom().saturating_sub(1)).zip(lines) {
         put(buf, rect.x + 2, y, t.span(t.fg, line));
@@ -2467,8 +2629,8 @@ mod tests {
                 Input::Swap(b"\x1b[15~"),
             ]
         );
-        let new = split_input(b"\x1b[17~\x1b[1;2R\x1b[13;2~\x1b[15;2~\x1b[18~", true).0;
-        let want = [Input::ShellMenu(F6[0]), Input::Other, Input::Other, Input::Next(SHIFT_F5[0]), Input::Manager];
+        let new = split_input(b"\x1b[17~\x1b[1;2R\x1b[13;2~\x1b[15;2~\x1b[18~\x1b[19~", true).0;
+        let want = [Input::ShellMenu(F6[0]), Input::Other, Input::Other, Input::Next(SHIFT_F5[0]), Input::Manager, Input::Editor];
         assert_eq!(new, want);
         assert_eq!(rest, b"\x1b[<0;5"); // completa na próxima leitura
         assert_eq!(split_input(b"\x1b", false).0, [keys(b"\x1b")]); // Esc sozinho não espera
@@ -2593,10 +2755,12 @@ mod tests {
         let text = |cols: u16, look: Buttons| -> String {
             let mut buf = Buffer::empty(Rect::new(0, 0, cols, 2));
             let head = Header {
-                strip: &Strip::new(&[(0, "cliente/loja")], 0, look.manager.then_some(true), buttons_start(cols, look).saturating_sub(1), cols),
+                strip: &Strip::new(&[(0, "cliente/loja")], 0, look.manager.then_some(true), buttons_start(cols, look).saturating_sub(tabs_start(cols) + 1), cols)
+                    .moved(tabs_start(cols)),
                 color: &|_| t.projects[0],
                 branch: Some("main"),
                 look,
+                editor: false,
                 shell: true,
                 side: false,
                 menu: false,
@@ -2608,15 +2772,16 @@ mod tests {
         let plain = Buttons::default();
         assert_eq!(
             text(100, plain),
-            " cliente/loja ×   +  main".to_string() + &" ".repeat(28) + " gerente F7   terminal F4   diff F3   menu F2  "
+            " editor F8   cliente/loja ×   +  main".to_string() + &" ".repeat(16) + " gerente F7   terminal F4   diff F3   menu F2  "
         );
         assert!(text(100, Buttons { running: true, ..plain }).contains(" ● terminal F4   diff F3 "));
-        assert!(text(76, plain).starts_with(" cliente/loja ×   +  main "), "{}", text(76, plain));
+        assert!(text(76, plain).starts_with(" editor F8   loja ×   + "), "{}", text(76, plain));
         assert!(text(50, plain).starts_with(" loja ×   + "), "{}", text(50, plain));
+        assert!(text(60, plain).starts_with(" editor   loja ×   + "), "{}", text(60, plain));
         assert!(text(36, plain).starts_with(" loja ") && !text(36, plain).contains("gerente"));
         assert!(text(100, Buttons { asks: true, ..plain }).contains("  ? gerente F7   terminal F4 "));
         let manager = Buttons { manager: true, ..plain };
-        assert!(text(100, manager).starts_with(" gerente   cliente/loja   +  main "), "{}", text(100, manager));
+        assert!(text(100, manager).starts_with(" editor F8   gerente   "), "{}", text(100, manager));
         assert!(text(40, manager).starts_with(" gerente     terminal "), "{}", text(40, manager));
         assert!(text(100, manager).ends_with("  gerente F7   terminal F4   sessões F3   menu F2  "));
         for cols in 0..120 {
@@ -2674,6 +2839,7 @@ mod tests {
             color: &|_| t.projects[0],
             branch: Some("main"),
             look: Buttons::default(),
+            editor: true,
             shell: true,
             side: true,
             menu: false,

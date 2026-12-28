@@ -66,9 +66,10 @@ Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desi
 | `F2` | Menu, com as opções e a ajuda |
 | `F3` | Git diff |
 | `F4` | Terminal |
-| `F5` | Troca o teclado entre a IA e o terminal |
+| `F5` | Troca o teclado entre a esquerda (IA ou editor) e o terminal |
 | `F6` | Divide, copia, cola, amplia e fecha o terminal |
 | `F7` | Gerente de sessões |
+| `F8` | Troca a IA pelo editor (Neovim, com o seu LazyVim) e volta |
 
 O mouse também funciona. A lista completa e as opções estão no [guia](docs/guia.md#teclas).
 

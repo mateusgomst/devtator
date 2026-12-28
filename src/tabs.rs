@@ -44,6 +44,8 @@ struct Tab {
 /// O que cabe na linha. Quem está à vista tem o `×`.
 #[derive(Default)]
 pub struct Strip {
+    /// Onde ela começa.
+    left: u16,
     /// O gerente é a primeira aba, depois de aberto: se está à vista.
     manager: Option<bool>,
     tabs: Vec<Tab>,
@@ -154,6 +156,16 @@ impl Strip {
         out
     }
 
+    /// A mesma linha, `by` colunas para a direita.
+    pub fn moved(mut self, by: u16) -> Self {
+        self.left += by;
+        self.end += by;
+        self.tabs.iter_mut().for_each(|tab| tab.x += by);
+        self.more.iter_mut().for_each(|more| more.1 += by);
+        self.plus.iter_mut().for_each(|x| *x += by);
+        self
+    }
+
     fn count(&mut self, id: usize, x: &mut u16, text: String, room: u16) {
         let w = width(&text);
         if *x + w <= room {
@@ -164,7 +176,7 @@ impl Strip {
 
     /// O que está na coluna `x`.
     pub fn at(&self, x: u16) -> Option<Hit> {
-        if self.manager.is_some() && x < width(MANAGER) {
+        if self.manager.is_some() && (self.left..self.left + width(MANAGER)).contains(&x) {
             return Some(Hit::Manager);
         }
         if self.plus.is_some_and(|plus| (plus..plus + width(PLUS)).contains(&x)) {
@@ -187,8 +199,8 @@ impl Strip {
         let bar = Rect { height: 1, ..buf.area };
         let back = |on, hit, color| if on { color } else if hover == Some(hit) { t.line } else { t.select };
         if let Some(on) = self.manager {
-            put(buf, 0, 0, if on { t.strong(t.paper, MANAGER) } else { t.span(t.fg, MANAGER) });
-            let rect = Rect { width: width(MANAGER), ..bar }.intersection(bar);
+            put(buf, self.left, 0, if on { t.strong(t.paper, MANAGER) } else { t.span(t.fg, MANAGER) });
+            let rect = Rect { x: self.left, width: width(MANAGER), ..bar }.intersection(bar);
             buf.set_style(rect, Style::new().bg(back(on, Hit::Manager, t.accent)));
         }
         for tab in &self.tabs {

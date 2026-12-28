@@ -244,6 +244,39 @@ impl Theme {
 
     // ---- os programas da sessão ----
 
+    /// As cores que o editor usa, com `NONE` no lugar da cor do terminal, como o Neovim espera.
+    pub fn to_json(&self) -> String {
+        let hex = |c| rgb(c).map_or("NONE".to_string(), |[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}"));
+        let colors = [
+            ("bg", self.bg),
+            ("fg", self.fg),
+            ("paper", self.paper),
+            ("muted", self.muted),
+            ("faint", self.faint),
+            ("line", self.line),
+            ("accent", self.accent),
+            ("select", self.select),
+            ("marked", self.marked),
+            ("added", self.added),
+            ("removed", self.removed),
+            ("added_line", self.added_line),
+            ("added_text", self.added_text),
+            ("removed_line", self.removed_line),
+            ("usage_high", self.usage_high),
+            ("keyword", self.keyword),
+            ("control", self.control),
+            ("function", self.function),
+            ("string", self.string),
+            ("number", self.number),
+            ("comment", self.comment),
+            ("type", self.kind),
+            ("variable", self.variable),
+        ];
+        let mut map: serde_json::Map<_, _> = colors.into_iter().map(|(name, c)| (name.into(), hex(c).into())).collect();
+        map.insert("light".into(), self.light.into());
+        serde_json::Value::Object(map).to_string()
+    }
+
     /// O texto e o fundo de uma letra de um programa, nas cores do tema.
     ///
     /// Os cinzas e o preto e branco da tabela básica ficam sempre legíveis: como fundo viram um tom

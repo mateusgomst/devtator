@@ -64,8 +64,9 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 | `F2` | Menu |
 | `F3` | Git diff |
 | `F4` | Terminal |
-| `F5` | Troca o teclado entre a IA e o terminal |
+| `F5` | Troca o teclado entre a esquerda (IA ou editor) e o terminal |
 | `F7` | Vai para o gerente e volta |
+| `F8` | Troca a IA pelo editor e volta, sem fechar nenhum |
 | `Shift+F3` | Escolhe a pasta do diff |
 | `Ctrl+C` no diff | Copia a seleção. Setas e `PgDn` rolam |
 | `Ctrl+Backspace` | Apaga a palavra inteira, na IA e no terminal |
@@ -86,6 +87,10 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 Com o mouse, clique nos botões, role o diff e arraste as divisões. Arrastar no código do diff também seleciona.
 
 Numa pasta sem git, o diff abre o repositório de dentro que mudou por último. Um clique no caminho escolhe outro: digite o começo do nome e `Tab` completa.
+
+## Editor
+
+`F8`, ou o botão `editor`, abre o Neovim no lugar da IA, na pasta do projeto e nas cores do tema. Os dois continuam abertos, e cada aba tem o seu. Com o [LazyVim](https://www.lazyvim.org), que pede o Neovim 0.11.2 ou mais novo, ele já abre com as pastas à vista. O devtator não muda a sua configuração. Os ícones pedem uma Nerd Font no terminal.
 
 ## Abas
 

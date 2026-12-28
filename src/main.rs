@@ -3,6 +3,7 @@ mod clipboard;
 mod config;
 mod diff;
 mod diff_path;
+mod editor;
 mod filter;
 mod input;
 mod letters;
