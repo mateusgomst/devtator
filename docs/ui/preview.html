@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>devtator UI v32</title>
-<meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com abas para várias sessões, o uso do plano, o git diff e os terminais divididos ao lado, o gerente com a lista das sessões abertas, e o menu com options, help e quit. As opções ocupam a tela inteira, com uma miniatura que muda junto. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
+<title>devtator UI v33</title>
+<meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com abas para várias sessões, o LazyVim no lugar dele, o uso do plano, o git diff e os terminais divididos ao lado, o gerente com a lista das sessões abertas, e o menu com options, help e quit. As opções ocupam a tela inteira, com uma miniatura que muda junto. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
 <style>
+/* os ícones que o LazyVim usa: os mesmos códigos da Nerd Font */
+@font-face{font-family:"Icones";src:url(https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.woff2)}
 /* a fonte do terminal: a do sistema quando existe, senão baixa a mesma */
 @font-face{font-family:"DejaVu Mono";src:local("DejaVu Sans Mono"),url(https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono.ttf);font-weight:400}
 @font-face{font-family:"DejaVu Mono";src:local("DejaVu Sans Mono Bold"),url(https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSansMono-Bold.ttf);font-weight:700}
@@ -56,12 +58,14 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
   <button id="s-claude" aria-pressed="false">Dentro do Claude</button>
   <button id="s-gerente" aria-pressed="false">Gerente</button>
   <span class="gap"></span>
+  <button id="k-f8">Editor</button>
   <button id="k-f4">Terminal</button>
   <button id="k-f3">Diff</button>
   <button id="k-hi" aria-pressed="false">Limite apertando</button>
+  <button id="k-no" aria-pressed="false">Sem nvim</button>
   <button id="k-f2">Menu</button>
 </div>
-<div id="win"><div id="title"></div><canvas id="t" tabindex="0" role="img" aria-label="Terminal com as telas do devtator: primeira vez, busca, sessão do Claude com diff e terminal, gerente com a lista de sessões, e menu"></canvas></div>
+<div id="win"><div id="title"></div><canvas id="t" tabindex="0" role="img" aria-label="Terminal com as telas do devtator: primeira vez, busca, sessão do Claude com editor, diff e terminal, gerente com a lista de sessões, e menu"></canvas></div>
 <p id="say" aria-live="polite"></p>
 
 <h2>Temas</h2>
@@ -91,11 +95,16 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 
 <h2>Dentro do Claude</h2>
 <table>
-<tr><td>Header</td><td>À esquerda, as abas e a branch. À direita, os botões. Só o que está à vista acende, na cor de destaque do tema.</td></tr>
+<tr><td>Header</td><td>À esquerda, o botão <b>editor</b>, as abas e a branch. À direita, os botões. Só o que está à vista acende, na cor de destaque do tema.</td></tr>
 <tr><td>Abas</td><td>O <b>+</b> abre outra sessão, numa pasta ou numa conversa, sem sair desta. Cada aba tem o seu Claude, os seus terminais e o seu diff, e continua trabalhando fora da vista. Um clique troca. Sem espaço, os nomes encurtam e as mais longe viram uma conta, como <b>3›</b>.</td></tr>
 <tr><td>Aba à vista</td><td>Cada aba tem sempre a cor do projeto dela. A que está à vista fica com o fundo cheio, o nome em negrito e o <b>×</b>; as outras, só com o nome colorido. O gerente, depois de aberto, é a primeira aba, na cor de destaque quando está à vista. O <b>×</b> sempre pergunta antes de fechar e avisa se há um comando rodando.</td></tr>
 <tr><td>Uso do Claude</td><td>A linha embaixo da caixa de texto. <b>contexto</b> é o quanto a conversa já encheu, até o ponto em que o Claude compacta. <b>5h</b> e <b>7d</b> são o quanto já foi de cada limite do plano, com a hora em que zera. No <b>5h</b>, o tempo que falta diminui sozinho. O número é verde, fica amarelo a partir de 75% e vermelho a partir de 90%: veja em <b>Limite apertando</b>. Em espaço estreito, o texto encurta. Quem já tem uma status line no Claude continua com a sua.</td></tr>
 <tr><td>Cor do projeto</td><td>Cada projeto ganha uma cor na primeira vez e fica com ela em qualquer janela. O botão direito numa aba troca.</td></tr>
+<tr><td>editor</td><td>Clique ou <b>F8</b>: o LazyVim aparece no lugar do Claude, na mesma pasta e no mesmo espaço. De novo, o Claude volta. Os dois continuam abertos: o arquivo, o cursor e o texto não salvo ficam como estavam. Cada aba tem o seu. <b>:q</b> fecha.</td></tr>
+<tr><td>Pastas do editor</td><td>Ele já abre com as pastas à vista e o teclado nelas: <b>↑ ↓</b> escolhe, <b>Enter</b> abre o arquivo ou a pasta e <b>/</b> busca. <b>Espaço</b> e depois <b>e</b> esconde e mostra. <b>Ctrl+l</b> vai para o código e <b>Ctrl+h</b> volta. O desenho é o do LazyVim. Os ícones pedem uma Nerd Font no terminal.</td></tr>
+<tr><td>Cores do editor</td><td>As do tema do devtator, as mesmas do diff. Só valem dentro dele: o seu Neovim fora daqui não muda.</td></tr>
+<tr><td>Sair com o editor aberto</td><td>O <b>quit</b> e o <b>×</b> da aba avisam antes que o texto não salvo se perde.</td></tr>
+<tr><td>Sem Neovim</td><td>O <b>F8</b> mostra um aviso, e o Claude continua aberto. Veja em <b>Sem nvim</b>.</td></tr>
 <tr><td>terminal</td><td>Clique ou <b>F4</b>: abre o seu shell na pasta do projeto, já com o teclado nele. De novo, esconde sem fechar: o que estava rodando continua, e um ponto verde no botão avisa. <b>exit</b> fecha de vez.</td></tr>
 <tr><td>Dividir</td><td>Botão direito no terminal, ou <b>F6</b>, abre o menu dele: copiar, colar, dividir na vertical, dividir na horizontal, ampliar e fechar. <b>Shift+F5</b> vai para o próximo. Esconder com <b>F4</b> não fecha nenhum.</td></tr>
 <tr><td>Copiar</td><td>Arrastar dentro do terminal seleciona só o texto dele e copia ao soltar. Dois cliques pegam a palavra, três pegam a linha. Esta prévia não copia de verdade.</td></tr>
@@ -106,7 +115,7 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Lateral</td><td>Em <b>F2</b>, options, modo. O arquivo antigo fica à esquerda e o novo à direita, com cada linha na altura da que ela era. O riscado mostra onde um lado não tem linha. Precisa de 70 colunas: se faltar, o painel cresce, ou ocupa a tela toda.</td></tr>
 <tr><td>Cores</td><td>Go, PHP, Rust, YAML, Python, Dart, JSON, TypeScript, JavaScript, CSS, SCSS, HTML e Vue. Outros arquivos aparecem só com o verde e o vermelho.</td></tr>
 <tr><td>Divisão</td><td>Arraste a linha do meio para ajustar. Dois cliques voltam à metade. O mesmo vale para a barra do terminal.</td></tr>
-<tr><td>Teclado</td><td><b>F5</b> ou um clique troca entre o Claude e o terminal. As linhas em volta de quem está com ele ficam na cor de destaque, e o cursor dele fica aceso.</td></tr>
+<tr><td>Teclado</td><td><b>F5</b> ou um clique troca entre a esquerda, com o Claude ou o editor, e o terminal. As linhas em volta de quem está com ele ficam na cor de destaque, e o cursor dele fica aceso.</td></tr>
 <tr><td>F2 abre o menu</td><td>O Claude já usa <b>Esc</b> para interromper uma resposta e <b>Esc Esc</b> para voltar no histórico, então essa tecla continua dele. Na busca, <b>Esc</b> abre o menu.</td></tr>
 <tr><td>Menu</td><td><b>options</b> abre as opções, <b>help</b> mostra as teclas e <b>quit</b> fecha tudo e volta para o shell. Com mais de uma sessão aberta, ele avisa quantas fecham e pede outro <b>Enter</b>.</td></tr>
 </table>
@@ -474,7 +483,7 @@ function shell(id,x,y,w,h){
 }
 function tterm(){
   if(seesTerm()){term=false;focus='claude';say.textContent=anyBusy()?'Escondido, mas continua rodando.':'Escondido. F4 traz de volta como estava.'}
-  else{raise();term=true;focus='term';say.textContent='Digite: ls, git status, npm run dev ou exit. Botão direito ou F6 divide. F5 volta ao Claude.'}
+  else{raise();term=true;focus='term';say.textContent='Digite: ls, git status, npm run dev ou exit. Botão direito ou F6 divide. F5 devolve o teclado para a esquerda.'}
   draw();
 }
 function swap(){
@@ -493,7 +502,8 @@ function edge([x,y,w,h]){
 }
 function claude(){
   const w=cut(),R=rows,m=mid(),me=focus==='claude';
-  if(w){
+  if(w&&seesEd())vim(w);
+  else if(w){
     L1=w;
     const L=[[['✻ ',ORANGE],['Claude Code',INK,1]],[['  '+where(),MUTED]],[],
     ...mgr?(scope==='/var/www'?MTALK():[[['  conversa nova',MUTED]]]):talk&&!talk.t.includes('CEP')?(talk.c.length?talk.c.flatMap(([m,t])=>[[[m+' ',m==='>'?MUTED:INK],[t,FG]],[]]):[[['  conversa nova',MUTED]]]):[
@@ -518,6 +528,196 @@ function claude(){
   else if(seesTerm())shells(tree,x0,1,cols-x0,rows-1);
   else if(seesDiff()){pr=rows;pane(w)}
   if(w&&side())edge(typing()&&foc?foc:focus==='list'?[x0,1,cols-x0,(both()?m:rows)-1]:[0,1,w,rows-1]);
+}
+// ---- o LazyVim de exemplo, no lugar do Claude, com as cores do tema ----
+const TN={get bg(){return BG},get fg(){return FG},get soft(){return MUTED},get dim(){return LINE},get line(){return BAR},get blue(){return ACC},get green(){return GREEN},get red(){return RED},get orange(){return YEL}};
+let nv=null, lft=false, nonvim=false, falta=false; // o editor desta aba, se é ele que aparece, sem nvim e o aviso
+const anyEd=()=>!!(nv||other?.nv||tabs.some(r=>r?.nv));
+const seesEd=()=>lft&&!!nv&&cut()>0;
+const aberto=()=>nv.bufs[nv.cur];
+const base1=n=>n.split('/').pop();
+function f8(){
+  falta=false;
+  if(seesEd()){lft=false;say.textContent='O editor continua aberto. F8 traz de volta como estava.'}
+  else{
+    if(!wide())diff=false; // em tela estreita, o diff cobria este lado
+    if(nonvim&&!nv){falta=true;say.textContent=''}
+    else{const novo=!nv;nv??={bufs:[],cur:-1,tree:true,side:true,sel:0,ttop:0,q:'',find:false,shut:new Set(DIRS),cmd:null,ins:false,msg:'',lead:false};lft=true;
+      say.textContent=novo?'O LazyVim abriu com as pastas à vista. ↑↓ escolhe, Enter abre, / busca, Espaço e depois e esconde.':'O editor voltou como estava. F8 volta ao Claude.'}
+  }
+  focus='claude';draw();
+}
+function openFile(i){
+  let n=nv.bufs.findIndex(b=>b.i===i);
+  if(n<0){n=nv.bufs.length;nv.bufs.push({i,L:load(FILES[i]).rows.filter(r=>r.k!=='-').map(r=>r.t),y:0,x:0,top:0,dx:0,dirty:false,undo:[]})}
+  nv.cur=n;nv.ins=false;nv.side=false;nv.find=false;nv.q='';focus='claude';
+  DIRS.forEach(d=>{if(FILES[i].n.startsWith(d+'/'))nv.shut.delete(d)});nv.sel=nodes().findIndex(o=>o.i===i);
+  say.textContent='i escreve, Esc para, :w salva e :q fecha. Escreva algo e aperte F8 duas vezes: continua lá.';
+}
+// as pastas e os arquivos à vista, como no explorer do LazyVim: pastas antes, com as linhas da árvore.
+// {t: nome, g: linhas, k: pasta, i: arquivo, up: linha de quem está em cima}
+const DIRS=[...new Set(FILES.flatMap(f=>f.n.split('/').slice(0,-1).map((_,j,P)=>P.slice(0,j+1).join('/'))))];
+const ICON=()=>({go:['\u{f07d3}',TYP],php:['\u{f031f}',CTL],rs:['\u{f1617}',STR],yaml:['\u{f0214}',CTL],py:['\u{f0320}',YEL],dart:['\u{f0214}',KW],json:['\u{f0626}',YEL],ts:['\u{f06e6}',KW],css:['\u{f031c}',KW],html:['\u{f031d}',STR]});
+function nodes(){
+  const out=[{t:base1(where()),g:'',k:''}],Q=nv.q.toLowerCase(),ok=FILES.map((f,i)=>({n:f.n,i})).filter(f=>f.n.toLowerCase().includes(Q));
+  const walk=(pre,g,up)=>{
+    const L=ok.filter(f=>f.n.startsWith(pre)),dirs=[...new Set(L.map(f=>f.n.slice(pre.length)).filter(n=>n.includes('/')).map(n=>n.split('/')[0]))].sort(),files=L.filter(f=>!f.n.slice(pre.length).includes('/'));
+    const all=[...dirs.map(t=>({t,k:pre+t})),...files.map(f=>({t:base1(f.n),i:f.i}))];
+    all.forEach((o,j)=>{const last=j===all.length-1;out.push({...o,g:g+(last?'└╴':'├╴'),up});
+      if(o.k&&(Q||!nv.shut.has(o.k)))walk(o.k+'/',g+(last?'  ':'│ '),out.length-1)})};
+  if(Q||!nv.shut.has(''))walk('','',0);
+  return out;
+}
+function openNode(j){ // abre o arquivo, ou abre e fecha a pasta
+  const o=nodes()[j];if(!o)return;nv.sel=j;nv.side=true;nv.find=false;
+  if(o.i!==undefined)openFile(o.i);else if(!nv.q)nv.shut.has(o.k)?nv.shut.delete(o.k):nv.shut.add(o.k);
+}
+function showTree(){nv.tree=!nv.tree;nv.side=nv.tree}
+function quitEd(){nv=null;lft=false;say.textContent='O editor fechou. O próximo F8 abre um novo.'}
+function exCmd(c){
+  const force=c.endsWith('!');c=c.replace('!','');
+  if(c==='w'||c==='wq'||c==='x'||c==='wqa'){const b=aberto();if(c==='wqa')nv.bufs.forEach(b=>b.dirty=false);if(b){b.dirty=false;nv.msg='"'+FILES[b.i].n+'" '+b.L.length+'L written'}}
+  if(/^(q|qa|wq|wqa|x)$/.test(c)){const d=nv.bufs.find(b=>b.dirty);if(d&&!force){nv.msg='E37: No write since last change';return}return quitEd()}
+  if(!/^(w|)$/.test(c))nv.msg='E492: Not an editor command: '+c;
+}
+function vkey(n){
+  nv.msg='';
+  if(nv.cmd!==null){
+    if(n==='Escape')nv.cmd=null;
+    else if(n==='Enter'){const c=nv.cmd.trim();nv.cmd=null;exCmd(c)}
+    else if(n==='Backspace')nv.cmd=nv.cmd?nv.cmd.slice(0,-1):null;
+    else if(n.length===1)nv.cmd+=n;
+    return draw();
+  }
+  if(n===':'&&!nv.ins){nv.cmd='';return draw()}
+  if(nv.find&&nv.side&&nv.tree){
+    if(n==='Escape')nv.find=false;
+    else if(n==='Enter'){const N=nodes(),j=N.findIndex((o,j)=>j>=nv.sel&&o.i!==undefined);if(j>=0)openNode(j)}
+    else if(n==='ArrowDown')nv.sel=Math.min(nodes().length-1,nv.sel+1);
+    else if(n==='ArrowUp')nv.sel=Math.max(0,nv.sel-1);
+    else if(n==='Backspace'||n.length===1){nv.q=n==='Backspace'?nv.q.slice(0,-1):nv.q+n;nv.sel=nv.q?Math.max(0,nodes().findIndex(o=>o.i!==undefined)):0}
+    eye=true;return draw();
+  }
+  if(nv.lead){nv.lead=false;if(n==='e')showTree();return draw()}
+  if(n===' '&&!nv.ins){nv.lead=true;return draw()}
+  if(n==='^H'){if(nv.tree&&!nv.ins)nv.side=true;return draw()}
+  if(n==='^L'){nv.side=false;return draw()}
+  if(nv.tree&&nv.side){
+    const N=nodes(),o=N[nv.sel];
+    if(n==='j'||n==='ArrowDown')nv.sel=Math.min(N.length-1,nv.sel+1);
+    else if(n==='k'||n==='ArrowUp')nv.sel=Math.max(0,nv.sel-1);
+    else if(n==='Enter'||n==='l'||n==='ArrowRight'){if(o.i!==undefined||n==='Enter'||nv.shut.has(o.k))openNode(nv.sel)}
+    else if(n==='h'||n==='ArrowLeft'){if(o.k!==undefined&&!nv.shut.has(o.k)&&!nv.q)nv.shut.add(o.k);else nv.sel=o.up??0}
+    else if(n==='/'||n==='i')nv.find=true;
+    else if(n==='Escape'&&nv.q){nv.q='';nv.sel=0}
+    else if(n==='q'||n==='Escape')showTree();
+    return draw();
+  }
+  const b=aberto();
+  if(!b){
+    if(n==='f'){if(!nv.tree)showTree();nv.side=nv.find=true}
+    else if(n==='q')quitEd();
+    else if(DASH.some(d=>d[2]===n))say.textContent='Esta opção é do LazyVim de verdade. A prévia só tem f e q.';
+    return draw()}
+  const save=()=>{b.undo.push({L:[...b.L],y:b.y,x:b.x,dirty:b.dirty});b.undo.length>50&&b.undo.shift()};
+  const l=()=>b.L[b.y];
+  if(n==='ArrowDown')b.y++;else if(n==='ArrowUp')b.y--;else if(n==='ArrowLeft')b.x--;else if(n==='ArrowRight')b.x++;
+  else if(nv.ins){
+    if(n==='Escape'){nv.ins=false;b.x--}
+    else if(n==='Enter'){b.L.splice(b.y,1,l().slice(0,b.x),l().slice(b.x));b.y++;b.x=0;b.dirty=true}
+    else if(n==='Backspace'){
+      if(b.x){b.L[b.y]=l().slice(0,b.x-1)+l().slice(b.x);b.x--;b.dirty=true}
+      else if(b.y){b.x=b.L[b.y-1].length;b.L.splice(b.y-1,2,b.L[b.y-1]+l());b.y--;b.dirty=true}}
+    else if(n.length===1){b.L[b.y]=l().slice(0,b.x)+n+l().slice(b.x);b.x++;b.dirty=true}
+  }
+  else if(n==='j')b.y++;else if(n==='k')b.y--;else if(n==='h'||n==='Backspace')b.x--;else if(n==='l')b.x++;
+  else if(n==='0')b.x=0;else if(n==='$')b.x=1e9;else if(n==='G')b.y=1e9;else if(n==='g')b.y=0;
+  else if(n==='H'||n==='L')nv.cur=(nv.cur+(n==='L'?1:nv.bufs.length-1))%nv.bufs.length;
+  else if(n==='x'){if(l()){save();b.L[b.y]=l().slice(0,b.x)+l().slice(b.x+1);b.dirty=true}}
+  else if(n==='u'){const o=b.undo.pop();if(o)Object.assign(b,o);else nv.msg='Already at oldest change'}
+  else if('iaoIA'.includes(n)){save();nv.ins=true;
+    if(n==='a')b.x++;if(n==='A')b.x=1e9;if(n==='I')b.x=l().search(/\S|$/);
+    if(n==='o'){const t=/^\s*/.exec(l())[0];b.L.splice(++b.y,0,t);b.x=t.length;b.dirty=true}}
+  b.y=Math.max(0,Math.min(b.y,b.L.length-1));b.x=Math.max(0,Math.min(b.x,l().length-(nv.ins?0:1)));
+  eye=true;draw();
+}
+// caixa do LazyVim: a linha de comando e os avisos
+function caixa(x,y,w,t,text,c){
+  const o={b:TN.bg};put(x,y,'╭'+'─'.repeat(w-2)+'╮',c,o);put(x,y+1,'│'+' '.repeat(w-2)+'│',c,o);put(x,y+2,'╰'+'─'.repeat(w-2)+'╯',c,o);
+  if(t)put(x+Math.floor((w-t.length-2)/2),y,' '+t+' ',c,o);put(x+2,y+1,text.slice(-(w-4)),TN.fg,o);
+}
+const DASH=[['\u{f0349}','Find File','f'],['\u{f0415}','New File','n'],['\u{f024b}','Projects','p'],['\u{f13b8}','Find Text','g'],['\u{f02da}','Recent Files','r'],['\u{f0493}','Config','c'],['\u{f099b}','Restore Session','s'],['\u{f03d3}','Lazy Extras','x'],['\u{f04b2}','Lazy','l'],['\u{f0343}','Quit','q']];
+const LAZY=[
+'██╗      █████╗ ███████╗██╗   ██╗██╗   ██╗██╗███╗   ███╗',
+'██║     ██╔══██╗╚══███╔╝╚██╗ ██╔╝██║   ██║██║████╗ ████║',
+'██║     ███████║  ███╔╝  ╚████╔╝ ██║   ██║██║██╔████╔██║',
+'██║     ██╔══██║ ███╔╝    ╚██╔╝  ╚██╗ ██╔╝██║██║╚██╔╝██║',
+'███████╗██║  ██║███████╗   ██║    ╚████╔╝ ██║██║ ╚═╝ ██║',
+'╚══════╝╚═╝  ╚═╝╚══════╝   ╚═╝     ╚═══╝  ╚═╝╚═╝     ╚═╝'];
+function vim(w){
+  const me=focus==='claude',fill=(x,y,n,b)=>put(x,y,' '.repeat(Math.max(0,n)),TN.fg,{b});
+  L1=w;for(let y=1;y<rows;y++)fill(0,y,w,TN.bg);
+  const b=aberto(),tw=!nv.tree?0:w>=100?41:Math.min(31,w>>1),x0=tw;
+  if(tw){
+    const on=me&&nv.side,W=tw-1,N=nodes(),H=rows-5,o={b:BG};
+    nv.sel=Math.min(nv.sel,N.length-1);nv.ttop=Math.max(0,Math.min(Math.max(nv.ttop,nv.sel-H+1),nv.sel,Math.max(0,N.length-H)));
+    // a caixa de busca
+    const c=on&&nv.find?ACC:LINE,t=' Explorer ',m=(W-t.length)>>1;
+    put(0,1,'╭'+'─'.repeat(W-2)+'╮',c,o);put(m,1,t,on?ACC:FG,{w:1});put(0,2,'│',c);put(W-1,2,'│',c);put(0,3,'╰'+'─'.repeat(W-2)+'╯',c,o);
+    put(1,2,'\u{f0349}',MUTED);const q=nv.q.slice(-(W-6));put(4,2,q||(nv.find?'':'/ busca'),nv.q?FG:LINE);
+    if(on&&nv.find&&eye)put(4+q.length,2,'█',FG);
+    hits.push([1,4,()=>{focus='claude';nv.side=nv.find=true;draw()},0,W,'area']);
+    N.slice(nv.ttop,nv.ttop+H).forEach((o,j)=>{
+      const i=j+nv.ttop,y=4+j,dir=o.i===undefined,shut=dir&&nv.shut.has(o.k)&&!nv.q,cur=i===nv.sel,x=1+o.g.length;
+      if(cur)fill(0,y,W,on?LINE:TN.line);
+      const [ic,col]=dir?[shut?'\u{f024b}':'\u{f0770}',KW]:ICON()[o.t.split('.').pop()]||['\u{f0214}',MUTED];
+      L1=W-3;put(1,y,o.g,cur&&on?MUTED:LINE);put(x,y,ic,col);
+      put(x+3,y,o.t,!dir||shut?YEL:cur&&on?ACC:FG,{w:dir});L1=w;
+      if(!dir||shut)put(W-2,y,'○',YEL);
+      hits.push([y,y+1,()=>{focus='claude';openNode(i);draw()},0,W])});
+    for(let y=1;y<rows-1;y++)put(W,y,'│',TN.dim);
+  }
+  if(!b){
+    const R=w-x0,big=R>=60,a=big?LAZY:word(R>=36?'LAZYVIM':'LAZY'),x=x0+Math.max(0,(R-a[0].length)>>1),n=Math.min(56,R-4),ix=x0+((R-n)>>1),y=Math.max(2,(rows-a.length-22)>>1);
+    a.forEach((l,i)=>put(x,y+i,l,TN.blue,{w:1}));
+    DASH.forEach(([ic,t,c],i)=>{const yy=y+a.length+2+i*2;put(ix,yy,ic,KW);put(ix+3,yy,t,TN.fg);put(ix+n-1,yy,c,YEL,{w:1});
+      hits.push([yy,yy+1,()=>{focus='claude';nv.side=nv.find=false;vkey(c)},ix,ix+n])});
+    fill(0,rows-1,w,TN.line);put(0,rows-1,' NORMAL ',BG,{b:TN.blue,w:1});if(w>30)put(9,rows-1,branch,TN.soft);
+  }else{
+    const F=FILES[b.i];
+    // os arquivos abertos
+    let tx=x0;
+    nv.bufs.forEach((q,j)=>{const t=' '+base1(FILES[q.i].n)+(q.dirty?' ● ':'   '),on=j===nv.cur;put(tx,1,t,on?TN.fg:TN.dim,{b:on?TN.line:TN.bg,w:on});
+      if(q.dirty)put(tx+t.length-2,1,'●',TN.orange,{b:on?TN.line:TN.bg});hits.push([1,2,()=>{nv.cur=j;nv.ins=false;nv.side=false;focus='claude';draw()},tx,Math.min(w,tx+t.length)]);tx+=t.length});
+    // o código
+    const H=rows-3,X=x0+5,W=w-X;
+    b.top=Math.max(0,Math.min(Math.max(b.top,b.y-H+1),b.y));b.dx=Math.max(0,Math.min(Math.max(b.dx,b.x-W+1),b.x));
+    const P=lex(F.n,b.L.join('\n'));
+    for(let j=0;j<H;j++){
+      const i=b.top+j,y=2+j;if(i>=b.L.length){put(x0+3,y,'~',TN.dim);continue}
+      const on=i===b.y;if(on&&!nv.side)fill(x0,y,w-x0,TN.line);
+      put(x0,y,String(on?i+1:Math.abs(i-b.y)).padStart(4),on?ACC:TN.dim,{w:on});
+      let px=X-b.dx;L0=X;for(const [t,c] of P[i]||[]){put(px,y,t,c);px+=t.length}L0=0;
+    }
+    hits.push([2,2+H,p=>{focus='claude';nv.side=false;b.y=Math.min(b.L.length-1,b.top+p.y-2);b.x=Math.max(0,Math.min(b.L[b.y].length-(nv.ins?0:1),b.dx+p.x-X));draw()},x0,w,'area']);
+    const c=g[2+b.y-b.top]?.[X+b.x-b.dx];
+    if(c&&nv.cmd===null&&!nv.side){if(!me)c.b=LINE;else if(nv.ins)c.bar=eye;else Object.assign(c,{b:TN.fg,f:TN.bg})}
+    // a linha de baixo
+    const y=rows-1,m=nv.cmd!==null?[' COMMAND ',TN.orange]:nv.ins?[' INSERT ',TN.green]:[' NORMAL ',TN.blue],pos=' '+(b.y+1)+':'+(b.x+1)+' ';
+    fill(0,y,w,TN.line);put(0,y,m[0],BG,{b:m[1],w:1});let sx=m[0].length+1;
+    const room=w-pos.length-1;for(const [t,c] of [[branch,TN.soft],[F.n+(b.dirty?' [+]':''),TN.fg]])if(sx+t.length<room){put(sx,y,t,c);sx+=t.length+2}
+    put(w-pos.length,y,pos,BG,{b:m[1],w:1});
+  }
+  if(nv.cmd!==null){const n=Math.min(44,w-4),x=(w-n)>>1;caixa(x,Math.max(3,(rows>>1)-3),n,'Cmdline',':'+nv.cmd+(eye||!me?'█':' '),TN.blue)}
+  if(nv.lead){const n=Math.min(30,w-2);caixa(w-n-1,rows-5,n,'espaço','e  pastas',TN.blue)}
+  if(nv.msg){const n=Math.min(w-2,nv.msg.length+4);caixa(w-n-1,2,n,'',nv.msg,/^E\d/.test(nv.msg)?TN.red:TN.blue)}
+  L1=1e9;
+}
+// aviso quando não há nvim
+function noNvim(){
+  const n=Math.min(56,cols),x=cen(n),L=wrap([['O nvim não está instalado. Instale o Neovim e aperte F8 de novo. O LazyVim pede a versão 0.11.2 ou mais nova.',FG]],n-4),h=L.length+2,y=Math.floor((rows-h)/2);
+  box(x,y,n,h,'aviso');L.forEach((l,i)=>{let px=x+2;for(const [t,f] of l){put(px,y+1+i,t,f,{b:BOX});px+=[...t].length}});
+  blank(x,y+h,n,1);keys(x+2,y+h,'esc fecha');hits=[[0,rows,()=>{falta=false;draw()}]];
 }
 // ---- o gerente ----
 // as sessões de exemplo. s: o estado, m: há quantos minutos, e: as etapas, d: quantas já foram, x: a próxima
@@ -559,11 +759,11 @@ function answer(sure){
   tabs.splice(cur,1);cur=Math.max(0,Math.min(cur,tabs.length-1));
   if(tabs.length)room(tabs[cur]);
   else if(other){room(other);other=null;mgr=true}
-  else{talk=null;term=false;focus='claude';wipe();dpath='';scene='fim'}
+  else{talk=null;nv=null;lft=false;term=false;focus='claude';wipe();dpath='';scene='fim'}
   draw();
 }
 function drawAsk(){
-  const L=['A conversa fica salva em "continuar".',...anyBusy()?['Há um comando rodando no terminal, e ele será','encerrado.']:[],...alive1()===1?['É a última: o devtator fecha junto.']:[]];
+  const L=['A conversa fica salva em "continuar".',...nv?['O editor está aberto, e texto não salvo nele se','perde.']:[],...anyBusy()?['Há um comando rodando no terminal, e ele será','encerrado.']:[],...alive1()===1?['É a última: o devtator fecha junto.']:[]];
   const w=Math.min(56,cols),h=L.length+6,x=cen(w),y=Math.floor((rows-h)/2),b=y+h-2;
   hits=[[0,rows,()=>answer(false)],[y,y+h,()=>{}]];box(x,y,w,h,'fechar sessão');put(x+2,y+1,'Fechar '+tabNames()[cur]+'?',FG,{w:1,b:BOX});
   L.forEach((l,i)=>put(x+2,y+3+i,l.slice(0,w-4),FG,{b:BOX}));
@@ -574,13 +774,13 @@ function drawAsk(){
 const short1=p=>p.slice(p.lastIndexOf('/')+1);
 function tabNames(){
   const P=tabs.map((_,i)=>tabRoom(i)?.proj||'cliente/loja');
-  return P.map((p,i)=>{const n=P.slice(0,i).filter(o=>o===p).length,twin=P.some(o=>o!==p&&short1(o)===short1(p));return(twin||P.length===1&&cols>=60?p:short1(p))+(n?' '+(n+1):'')});
+  return P.map((p,i)=>{const n=P.slice(0,i).filter(o=>o===p).length,twin=P.some(o=>o!==p&&short1(o)===short1(p));return(twin||P.length===1&&cols>=90?p:short1(p))+(n?' '+(n+1):'')});
 }
 // as abas até a coluna `room`. Sem espaço, os nomes encurtam e depois as mais longe viram uma conta. Devolve onde acaba
 function strip(end){
   // o gerente, depois de aberto, é a primeira aba
-  const g0=mgr||other&&cols>=76?10:0,room=end-g0;
-  if(g0){put(0,0,' gerente ',mgr?BG:FG,{w:mgr,b:mgr?ACC:hot==='boss'?LINE:BAR});hits.push([0,1,()=>{if(!mgr||cols<50)flip()},0,9,'boss'])}
+  const e0=cols>=76?12:cols>=60?9:0,boss=mgr||other&&cols>=76,g0=e0+(boss?10:0),room=end-g0;
+  if(boss){put(e0,0,' gerente ',mgr?BG:FG,{w:mgr,b:mgr?ACC:hot==='boss'?LINE:BAR});hits.push([0,1,()=>{if(!mgr||cols<50)flip()},e0,e0+9,'boss'])}
   if(mgr&&cols<60)return g0; // estreito: só o nome dele
   const N=tabNames(),n=N.length,here=i=>i===cur&&!mgr,cap=(t,m)=>[...t].length>m?[...t].slice(0,m-1).join('')+'…':t,ex=i=>here(i)?4:2;
   const alone=room-(ex(cur)+1+3+(n>1?5:0)),nm=(i,m)=>i===cur?cap(N[i],Math.max(1,alone)):cap(N[i],m),cnt=c=>c?String(c).length+2:0;
@@ -603,8 +803,8 @@ function strip(end){
 function recolor(i){const p=tabRoom(i)?.proj||'cliente/loja';hue(p);COR[p]=(COR[p]+1)%8;say.textContent='Cor trocada. Ela fica guardada para este projeto.';draw()}
 // abas de exemplo, para as fotos do README
 function demo(){HIST.slice(1,3).forEach(t=>addTab(t));goTab(0)}
-const ROOM=()=>({term,focus,hsp,diff,split,inp,talk,proj,branch,dpath,tl,tin,busy,OFF,now,tree,zoom});
-function room(r){({term,focus,hsp,diff,split,inp,talk,proj,branch,dpath,tl,tin,busy,OFF,now,tree,zoom}=r);pop=dp=null}
+const ROOM=()=>({term,focus,hsp,diff,split,inp,talk,proj,branch,dpath,tl,tin,busy,OFF,now,tree,zoom,nv,lft});
+function room(r){({term,focus,hsp,diff,split,inp,talk,proj,branch,dpath,tl,tin,busy,OFF,now,tree,zoom,nv=null,lft=false}=r);pop=dp=null}
 function enter(dir){ // o gerente da pasta `dir`, com a lista à vista
   mgr=true;log=false;who=null;scope=dir;
   room({term:false,focus:'claude',hsp:.5,diff:wide(),split:.6,inp:'',talk:null,proj:'gerente',branch:dir,dpath:'',tl:[],tin:'',busy:0,OFF:{},now:0,tree:0,zoom:false});
@@ -687,6 +887,7 @@ function bar(){
   end=chip(end,mgr?'sessões':'diff','F3',seesDiff(),'diff',toggle);
   const dot=anyBusy()&&!seesTerm();end=chip(end,dot?'● terminal':'terminal','F4',seesTerm(),'term',tterm);if(dot)put(end+2,0,'●',GREEN,{b:hot==='term'?LINE:BAR});
   if(cols>=50)end=chip(end,'gerente','F7',mgr,'mgr',flip);
+  if(cols>=60)chip(cols>=76?11:8,'editor','F8',seesEd(),'ed',f8);
   const x=strip(end)+1;if(x+branch.length<end)put(x,0,branch,MUTED,{b:BAR});
 }
 function toggle(){
@@ -787,7 +988,7 @@ function drawMenu(){
     blank(ix-3,y,n+6,4);w.forEach((l,r)=>put(ix,y+r,on?l:thin(l),on?ACC:MUTED));
     if(on){put(ix-3,y+1,'›',ACC,{w:1})}
     hits.push([y,y+3,()=>pick(i)]);y+=4});
-  const h=sure?'! enter de novo fecha as '+alive1()+' sessões':'↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
+  const h=sure?anyEd()?'! enter de novo sai sem salvar o editor':'! enter de novo fecha as '+alive1()+' sessões':'↑↓ escolher   enter abrir   esc continuar',hx=cen(h.length);
   blank(hx-2,y,h.length+4,1);put(hx,y,h,sure?YEL:MUTED,{w:sure});
 }
 const NOMES=Object.keys(T);
@@ -914,11 +1115,11 @@ function keyOpt(n){
   if(n==='ArrowLeft'||n==='ArrowRight'||n==='Enter')turn(n==='ArrowLeft'?-1:1);
 }
 function help(){
-  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado entre os dois'],['f7','vai para o gerente de sessões, e volta'],['shift+f3','escolhe a pasta do diff'],['+ e ×','abrem e fecham uma aba, com o mouse'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
-  if(mgr)[[6,'dentro do gerente'],[8,'f3','mostra a lista de sessões ao lado'],[9,'f4','mostra o terminal na pasta dele'],[10,'f5','leva o teclado à lista e ao terminal'],[11,'f7','volta para o projeto'],[12,'shift+f3','mostra as mensagens que ele mandou']].forEach(([i,...r])=>R[i]=r);
-  const y=Math.floor((rows-24)/2);box(x,y,w,23,'help');
+  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado: esquerda ou terminal'],['f7','vai para o gerente de sessões, e volta'],['f8','troca o Claude pelo editor, e volta'],['shift+f3','escolhe a pasta do diff'],['+ e ×','abrem e fecham uma aba, com o mouse'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
+  if(mgr)[[6,'dentro do gerente'],[8,'f3','mostra a lista de sessões ao lado'],[9,'f4','mostra o terminal na pasta dele'],[10,'f5','leva o teclado à lista e ao terminal'],[11,'f7','volta para o projeto'],[13,'shift+f3','mostra as mensagens que ele mandou']].forEach(([i,...r])=>R[i]=r);
+  const y=Math.floor((rows-26)/2);box(x,y,w,25,'help');
   R.forEach(([a,b],i)=>{if(!a)return;put(x+(b?3:2),y+1+i,a,b?ACC:MUTED,{w:!!b});if(b)put(x+14,y+1+i,b.slice(0,w-16),FG)});
-  put(x+2,y+23,'esc sai',MUTED);
+  put(x+2,y+25,'esc sai',MUTED);
 }
 
 const px=v=>{const r=devicePixelRatio||1;return Math.round(v*r)/r}; // borda no pixel: blocos vizinhos sem emenda
@@ -943,6 +1144,7 @@ function glyph(q,x,y){
     if(U){line(mx-o,Y,mx-o,my+e(L,N,R,-1));line(mx+o,Y,mx+o,my+e(R,N,L,-1))}
     if(N){line(mx-o,Y+ch,mx-o,my+e(L,U,R,1));line(mx+o,Y+ch,mx+o,my+e(R,U,L,1))}
     cx.stroke();return}
+  if(c>'\udb00'&&c<'\udc00'){cx.font=`${fs*1.25}px "Icones"`;return cx.fillText(c,X,my)}
   cx.font=`${q.i?'italic ':''}${q.w?700:400} ${fs}px "DejaVu Mono","DejaVu Sans Mono",monospace`;
   cx.fillText(c,X,my+1);
 }
@@ -952,10 +1154,11 @@ function draw(){
   if(k&&!cfg)for(const r of g)for(const q of r){q.f=dim(q.f,k);if(q.b)q.b=dim(q.b,k*.6)}
   if(scene!=='claude')pop=dp=null;
   if(asking)drawAsk();else if(pop){hits=[];drawPop()}else if(dp&&seesDiff()){hits=[];drawPath(side()&&wide()?cut()+1:0)}else dp=null;
+  if(falta&&scene==='claude'&&!menu)noNvim();
   if(menu&&!cfg)hits=hits.filter(h=>h[5]==='menu');if(menu==='menu')drawMenu();if(menu==='help')help();
   cx.fillStyle=BG;cx.fillRect(0,0,cols*cw,rows*ch);cx.textBaseline='middle';
   g.forEach((r,y)=>r.forEach((q,x)=>{if(q.b){const a=px(x*cw);cx.fillStyle=q.b;cx.fillRect(a,y*ch,px(x*cw+cw)-a,ch)}}));
-  g.forEach((r,y)=>r.forEach((q,x)=>{glyph2(q,x,y);if(q.u){cx.fillStyle=q.f;cx.fillRect(x*cw,y*ch+ch-2,cw+.4,1)}}));
+  g.forEach((r,y)=>r.forEach((q,x)=>{glyph2(q,x,y);if(q.u){cx.fillStyle=q.f;cx.fillRect(x*cw,y*ch+ch-2,cw+.4,1)}if(q.bar&&!menu){cx.fillStyle=FG;cx.fillRect(px(x*cw),y*ch,2,ch)}}));
   title.textContent={inicio:'devtator',claude:proj.split('/').pop()+' · devtator',lista:'devtator',fim:'/bin/bash'}[scene];
   for(const s of['inicio','lista','claude','gerente'])document.getElementById('s-'+s).setAttribute('aria-pressed',scene==='claude'?s===(mgr?'gerente':'claude'):scene===s);
 }
@@ -968,11 +1171,12 @@ function size(){
 function open(){pop=dp=null;menu='menu';sel=0;sure=false;say.textContent='';k=1;draw()}
 function close(){menu=null;k=0;draw()}
 function pick(i){sel=i;if(i===0){menu='options';ed=ask=null;saved=false}if(i===1)menu='help';
-  if(i===2&&alive1()>1&&!sure){sure=true;return draw()}
-  if(i===2){if(mgr&&other)flip();mgr=false;other=null;tabs=[];if(talk&&(talk.c.length)){talk.a='agora';HIST.unshift(talk)}talk=null;menu=null;k=0;term=false;focus='claude';wipe();dpath='';scene='fim';say.textContent='Tudo fechou. Qualquer tecla recomeça.'}draw()}
+  if(i===2&&(alive1()>1||anyEd())&&!sure){sure=true;return draw()}
+  if(i===2){if(mgr&&other)flip();mgr=false;other=null;tabs=[];nv=null;lft=false;if(talk&&(talk.c.length)){talk.a='agora';HIST.unshift(talk)}talk=null;menu=null;k=0;term=false;focus='claude';wipe();dpath='';scene='fim';say.textContent='Tudo fechou. Qualquer tecla recomeça.'}draw()}
 function key(n){
   if(scene==='fim'){go('lista');return}
   if(asking){if(n==='Escape'||n==='Enter')answer(n==='Enter');return}
+  if(falta&&!menu){if(n==='Escape'||n==='Enter'){falta=false;draw()}return}
   if(menu==='options')return keyOpt(n);
   if(menu==='help'){if(n==='Escape'||n==='F2'||n==='Enter')close();return}
   if(menu){
@@ -1017,6 +1221,7 @@ function key(n){
     else if(n.length===1)dp.t+=n;
     eye=true;return draw()}
   if(n==='F7')return flip();
+  if(n==='F8')return f8();
   if(mgr&&n==='S-F3'){if(!seesDiff())toggle();log=!log;who=null;return draw()}
   if(mgr&&focus==='list'&&!NAV.slice(0,4).includes(n)&&n!=='S-F5'){
     if(n==='ArrowDown'||n==='ArrowUp'){who=who===null?0:Math.max(0,Math.min(picks().length-1,who+(n==='ArrowDown'?1:-1)));return draw()}
@@ -1038,23 +1243,25 @@ function key(n){
     else if(n.length===1)tin+=n;
     eye=true;return draw();
   }
+  if(lft&&nv)return vkey(n);
   if(n==='Backspace'){inp=inp.slice(0,-1);return draw()}
   if(n==='Enter'){const t=inp.trim();inp='';if(t&&talk&&!talk.t.includes('CEP')){if(!talk.c.length)talk.t=t.slice(0,40);talk.c.push(['>',t],['●','Certo, vou olhar isso.'])}return draw()}
   if(n.length===1){inp+=n;eye=true;return draw()}
   if(n==='Escape'){stopped=true;say.textContent='Este Esc foi para o Claude. Para o menu, use F2 ou o botão.';draw()}
 }
-function go(s){scene=s;menu=null;k=0;adding=asking=false;if(s==='claude'&&!mgr&&!tabs.length){tabs=[null];cur=0}stopped=false;if(s==='lista'){if(mgr){if(other)flip();else room({...ROOM(),term:false,diff:false,split:.5,focus:'claude',talk:null,proj:'cliente/loja',branch:'main'})}mgr=false;other=null;tabs=[];q='';cwd=null;row=head()}if(s==='inicio')field=0;say.textContent='';draw()}
-const NAV=['F2','F3','F4','F5','F6','F7','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
+function go(s){scene=s;menu=null;k=0;adding=asking=falta=false;if(s==='claude'&&!mgr&&!tabs.length){tabs=[null];cur=0}stopped=false;if(s==='lista'){if(mgr){if(other)flip();else room({...ROOM(),term:false,diff:false,split:.5,focus:'claude',talk:null,proj:'cliente/loja',branch:'main'})}mgr=false;other=null;tabs=[];nv=null;lft=false;q='';cwd=null;row=head()}if(s==='inicio')field=0;say.textContent='';draw()}
+const NAV=['F2','F3','F4','F5','F6','F7','F8','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
 cv.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key==='c'&&scene==='claude'&&!menu&&typing()){e.preventDefault();return key('^C')}
+  if(e.ctrlKey&&(e.key==='h'||e.key==='l')&&inC()&&focus==='claude'&&seesEd()){e.preventDefault();return key('^'+e.key.toUpperCase())}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const tab=e.key==='Tab'&&!e.shiftKey&&!menu&&(dp?rest():scene==='inicio'&&field===0&&ghost())||e.key==='Tab'&&menu==='options'; // só prende o Tab quando ele faz algo
   if(NAV.includes(e.key)||e.key.length===1||tab){e.preventDefault();key(e.shiftKey&&['F3','F5','Tab'].includes(e.key)?'S-'+e.key:e.key)}
 });
-addEventListener('keydown',e=>{if(e.target!==cv&&(/^F[234567]$/.test(e.key)&&(e.key<'F4'||scene==='claude')||e.key==='Escape'||(menu&&e.key.startsWith('Arrow')))){e.preventDefault();cv.focus({preventScroll:true});key(e.shiftKey&&(e.key==='F3'||e.key==='F5')?'S-'+e.key:e.key)}});
+addEventListener('keydown',e=>{if(e.target!==cv&&(/^F[2-8]$/.test(e.key)&&(e.key<'F4'||scene==='claude')||e.key==='Escape'||(menu&&e.key.startsWith('Arrow')))){e.preventDefault();cv.focus({preventScroll:true});key(e.shiftKey&&(e.key==='F3'||e.key==='F5')?'S-'+e.key:e.key)}});
 const at=e=>({x:Math.floor(e.offsetX/cw),y:Math.floor(e.offsetY/ch),fx:e.offsetX/cw});
 const hit=p=>hits.find(h=>p.y>=h[0]&&p.y<h[1]&&(h[3]===undefined||p.x>=h[3]&&p.x<h[4]));
-const inC=()=>!menu&&!pop&&!dp&&!asking&&scene==='claude';
+const inC=()=>!menu&&!pop&&!dp&&!asking&&!falta&&scene==='claude';
 const onIn=p=>inC()&&seesTerm()?inner.find(i=>i.t.v?p.x===i.x+i.n&&p.y>=i.y&&p.y<i.y+i.h:p.y===i.y+i.n&&p.x>=i.x&&p.x<i.x+i.w):null;
 cv.addEventListener('contextmenu',e=>{const p=at(e),t=inC()&&/^tab(\d+)$/.exec(hit(p)?.[5]||'');if(t){e.preventDefault();return recolor(+t[1])}const h=inC()&&seesTerm()&&hit(p);if(!h||h[5]!=='area')return;e.preventDefault();h[2]();popup(p.x,p.y)});
 const onH=p=>inC()&&both()&&p.x>cut()&&p.y===mid();
@@ -1078,8 +1285,10 @@ cv.addEventListener('pointermove',e=>{
 for(const t of['pointerup','pointercancel'])cv.addEventListener(t,()=>{if(drag){drag=false;draw()}});
 cv.addEventListener('pointerleave',()=>{if(hot&&!drag){hot=null;draw()}});
 cv.addEventListener('dblclick',e=>{const p=at(e);if(mgr&&focus==='list'&&seesDiff()&&p.x>cut()&&p.y<pr)return visit();if(onH(p)){hsp=.5;say.textContent='';draw()}else if(onSep(p)){split=.5;draw()}else if(onIn(p)){onIn(p).t.at=.5;draw()}});
-cv.addEventListener('click',e=>{cv.focus({preventScroll:true});if(moved){moved=false;return}if(scene==='fim')return go('lista');const h=hit(at(e));if(e.detail===2&&/^row/.test(h?.[5]))return;if(h)h[2]();else if(pop||dp){pop=dp=null;draw()}});
-cv.addEventListener('wheel',e=>{const p=at(e);if(menu||scene!=='claude'||!seesDiff()||p.x<cut()||p.y<1||p.y>=pr)return;e.preventDefault();const d=e.deltaY>0?1:-1;if(mgr){who=null;ltop+=3*d}else if(p.y<4+Math.max(3,pr>>2))ltop+=d;else top=Math.max(0,top+3*d);draw()},{passive:false});
+cv.addEventListener('click',e=>{cv.focus({preventScroll:true});if(moved){moved=false;return}if(scene==='fim')return go('lista');const p=at(e),h=hit(p);if(e.detail===2&&/^row/.test(h?.[5]))return;if(h)h[2](p);else if(pop||dp){pop=dp=null;draw()}});
+cv.addEventListener('wheel',e=>{const p=at(e);
+  if(inC()&&seesEd()&&aberto()&&p.x<cut()&&p.y>0){e.preventDefault();const b=aberto(),H=rows-3;b.top=Math.max(0,Math.min(Math.max(0,b.L.length-H),b.top+(e.deltaY>0?3:-3)));b.y=Math.max(b.top,Math.min(b.top+H-1,b.y));b.x=Math.max(0,Math.min(b.x,b.L[b.y].length-1));return draw()}
+  if(menu||scene!=='claude'||!seesDiff()||p.x<cut()||p.y<1||p.y>=pr)return;e.preventDefault();const d=e.deltaY>0?1:-1;if(mgr){who=null;ltop+=3*d}else if(p.y<4+Math.max(3,pr>>2))ltop+=d;else top=Math.max(0,top+3*d);draw()},{passive:false});
 const on=(id,f)=>document.getElementById(id).addEventListener('click',()=>{f();cv.focus({preventScroll:true})});
 // a página inteira veste o tema escolhido
 function theme(n,l){setTheme(n,l);const R=document.documentElement,V={bg:mixc(BG,l?'#000000':'#ffffff',.045),term:BG,ink:FG,soft:MUTED,rule:LINE,acc:ACC,on:BG,top:BAR};
@@ -1093,12 +1302,14 @@ on('s-gerente',()=>{if(scene!=='claude'||menu||asking)go('claude');if(!mgr)flip(
 on('k-f2',()=>{if(scene==='inicio'||scene==='fim')go('lista');key('F2')});
 on('k-f3',()=>{if(scene!=='claude'||menu)go('claude');toggle()});
 on('k-hi',()=>{if(scene!=='claude'||menu)go('claude');hi=!hi;document.getElementById('k-hi').setAttribute('aria-pressed',hi);draw()});
+on('k-f8',()=>{if(scene!=='claude'||menu)go('claude');nonvim=false;document.getElementById('k-no').setAttribute('aria-pressed',false);f8()});
+on('k-no',()=>{if(scene!=='claude'||menu)go('claude');nonvim=!nonvim;document.getElementById('k-no').setAttribute('aria-pressed',nonvim);if(nonvim){nv=null;lft=false;f8()}else{falta=false;draw()}});
 on('k-f4',()=>{if(scene!=='claude'||menu)go('claude');tterm()});
 let beat=0;
 if(!still)setInterval(()=>{eye=!eye;if(anyBusy()&&++beat%3===0)for(const i of leaves(tree)){const s=st(i);if(s.busy)s.tl.push(['','GET /frete 200 em '+(8+beat%9)+' ms',MUTED]);if(s.tl.length>200)s.tl.splice(0,100)}if((menu==='menu'||!menu&&scene!=='fim'))draw()},550);
 let lastW=0;const ro=new ResizeObserver(()=>{if(win.clientWidth!==lastW){lastW=win.clientWidth;requestAnimationFrame(size)}});ro.observe(win);
 theme('devtator',0);
-Promise.all(['400','700','italic 700'].map(w=>document.fonts.load(w+' 14px "DejaVu Mono"'))).then(size,size);
+Promise.all([...['400','700','italic 700'].map(w=>document.fonts.load(w+' 14px "DejaVu Mono"')),document.fonts.load('14px "Icones"','\u{f024b}').catch(()=>{})]).then(size,size);
 }
 </script>
 </body>

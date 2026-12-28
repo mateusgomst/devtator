@@ -364,6 +364,7 @@ impl Term {
                             let (y, x) = emulator.screen().cursor_position();
                             typed.extend(format!("\x1b[{};{}R", y + 1, x + 1).bytes());
                         }
+                        Part::AskMissing(mode) => typed.extend(format!("\x1b[?{mode};0$y").bytes()),
                         Part::AskSync => typed.extend(b"\x1b[?2026;2$y"),
                     });
                     if start.elapsed() < limit {

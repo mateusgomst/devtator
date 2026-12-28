@@ -13,6 +13,10 @@ const MAX_HELD: usize = 1 << 20;
 /// Modos `?n` que mudam o que o terminal manda para o programa: setas, piscar do cursor, foco,
 /// colagem e aviso de tema.
 const FORWARDED: [u16; 5] = [1, 12, FOCUS, 2004, SCHEME];
+/// Modos de desenho que o emulador entende, além dos de cima. Sobre os outros, a resposta é "não tenho":
+/// o terminal de verdade pode ter, mas não é nele que o programa desenha. Ex.: com as margens laterais
+/// (69), o Neovim rola só uma janela, e o emulador rolava a linha inteira.
+const DRAWN: [u16; 10] = [6, 9, 25, 47, 1000, 1002, 1003, 1005, 1006, 1049];
 /// Avisar quando o programa ganha e perde o teclado.
 const FOCUS: u16 = 1004;
 /// Avisar quando o terminal fica escuro ou claro.
@@ -34,6 +38,8 @@ pub enum Part<'a> {
     AskCursor,
     /// `ESC [ ? 2026 $ p`: você sabe esperar o quadro ficar pronto?
     AskSync,
+    /// A mesma pergunta sobre um modo que o emulador não tem.
+    AskMissing(u16),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -254,6 +260,11 @@ impl Filter {
                 sink(Part::AskSync);
                 return self.drop();
             }
+            (Some(b'?'), b'p') if missing(&args).is_some() => {
+                self.emit(sink);
+                sink(Part::AskMissing(missing(&args).unwrap_or(0)));
+                return self.drop();
+            }
             // protocolos de teclado e a forma do cursor
             (Some(b'>' | b'<' | b'='), b'u') => self.keyboard(&args),
             (Some(b'>'), b'm') => {
@@ -340,6 +351,12 @@ impl Filter {
     }
 }
 
+/// O modo de `?n$`, se nem o emulador nem o teclado têm ele.
+fn missing(args: &str) -> Option<u16> {
+    let mode = args.strip_prefix('?')?.strip_suffix('$')?.parse().ok()?;
+    (!FORWARDED.contains(&mode) && !DRAWN.contains(&mode)).then_some(mode)
+}
+
 pub fn set_mode(mode: u16, on: bool) -> String {
     format!("\x1b[?{mode}{}", if on { 'h' } else { 'l' })
 }
@@ -355,7 +372,7 @@ mod tests {
             f.feed(chunk, &mut |part| match part {
                 Part::Screen(b) => screen.extend(b),
                 Part::Terminal(b) | Part::Setting(b) | Part::Question(b) => terminal.extend(b),
-                Part::AskCursor | Part::AskSync => asks += 1,
+                Part::AskCursor | Part::AskSync | Part::AskMissing(_) => asks += 1,
             });
         }
         (String::from_utf8(screen).unwrap(), String::from_utf8(terminal).unwrap(), asks)
@@ -373,6 +390,14 @@ mod tests {
         assert_eq!(run(&mut f, &[talk.as_bytes()]), (String::new(), talk.into(), 0));
         assert_eq!((&f.keys[..], &f.other_keys[..]), (&[0, 1][..], &b"\x1b[>4;2m"[..]));
         assert_eq!(run(&mut f, &[b"\x1b[6n\x1b[?2026$p"]).2, 2);
+        // margens laterais: o terminal tem, o emulador não. Quem responde é o devtator
+        let mut missing = Vec::new();
+        f.feed(b"\x1b[?69$p\x1b[?2048$p\x1b[?2004$p\x1b[?1049$p", &mut |part| {
+            if let Part::AskMissing(mode) = part {
+                missing.push(mode);
+            }
+        });
+        assert_eq!(missing, [69, 2048]);
         // um modo de cada dono na mesma sequência
         assert_eq!(run(&mut f, &[b"\x1b[?25;2004h"]), ("\x1b[?25h\x1b[?2004h".into(), "\x1b[?2004h".into(), 0));
         assert!(f.modes.contains(&2004));
