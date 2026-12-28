@@ -26,6 +26,7 @@ mod theme;
 mod usage;
 mod words;
 
+use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -268,6 +269,7 @@ fn real_main() -> io::Result<ExitCode> {
     if let Some(code) = manager::command(&args) {
         return code.map(|code| ExitCode::from(code as u8));
     }
+    let direct = direct(&args).map_err(io::Error::other)?;
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("devtator precisa rodar num terminal"));
     }
@@ -283,10 +285,23 @@ fn real_main() -> io::Result<ExitCode> {
 
     // guarda o título da janela, para devolver ao sair
     send(&format!("{}\x1b]2;devtator\x07", session::TITLE_SAVE));
-    let result = open(&mut app);
+    let result = open(&mut app, direct);
     send(session::TITLE_BACK);
     sys::restore();
     result
+}
+
+/// `--abrir <pasta> --com <comando>`: outro programa já escolheu, então a busca não aparece.
+fn direct(args: &[OsString]) -> Result<Option<Target>, String> {
+    let value = |flag: &str| args.iter().position(|a| a == flag).map(|i| args.get(i + 1).and_then(|v| v.to_str()).unwrap_or_default().trim());
+    match (value("--abrir"), value("--com")) {
+        (None, None) => Ok(None),
+        (Some(dir), Some(cmd)) if !dir.is_empty() && !cmd.is_empty() => match config::resolve_dir(dir) {
+            Some(path) => Ok(Some(Target::Project(path, cmd.to_string()))),
+            None => Err(format!("a pasta {dir} não existe")),
+        },
+        _ => Err("use --abrir <pasta> junto com --com <comando>".into()),
+    }
 }
 
 /// Manda uma sequência direto para o terminal.
@@ -295,7 +310,7 @@ fn send(sequence: &str) {
     let _ = out.write_all(sequence.as_bytes()).and_then(|()| out.flush());
 }
 
-fn open(app: &mut App) -> io::Result<ExitCode> {
+fn open(app: &mut App, direct: Option<Target>) -> io::Result<ExitCode> {
     let mut terminal = ratatui::try_init()?; // o `init` quebra se o terminal fechou enquanto o devtator abria
     // se algo quebrar, o terminal volta para o shell como estava. Nas outras threads não: a sessão continua
     let restore = std::panic::take_hook();
@@ -310,7 +325,10 @@ fn open(app: &mut App) -> io::Result<ExitCode> {
         }
     }));
     send(&app.theme.cursor());
-    let chosen = app.run(&mut terminal);
+    let chosen = match direct {
+        Some(target) => Ok(Some(target)),
+        None => app.run(&mut terminal),
+    };
     sys::mute_if_closed();
     sys::wait_release();
     send(MOUSE_OFF);

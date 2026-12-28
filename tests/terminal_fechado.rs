@@ -119,6 +119,10 @@ fn start(tmp: &Path, keys: &[&[u8]], sighup: bool) -> (File, Child) {
 }
 
 fn spawn(tmp: &Path, sighup: bool) -> (File, Child) {
+    spawn_with(tmp, &[], sighup)
+}
+
+fn spawn_with(tmp: &Path, args: &[&str], sighup: bool) -> (File, Child) {
     let opening = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
     let (mut master, mut slave) = (0, 0);
     let size = libc::winsize { ws_row: 40, ws_col: 140, ws_xpixel: 0, ws_ypixel: 0 };
@@ -129,7 +133,7 @@ fn spawn(tmp: &Path, sighup: bool) -> (File, Child) {
         (File::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
     };
     let mut command = Command::new(env!("CARGO_BIN_EXE_devtator"));
-    command.env("XDG_CONFIG_HOME", tmp).env("SHELL", "/bin/sh").env("TERM", "xterm-256color").current_dir(tmp);
+    command.args(args).env("XDG_CONFIG_HOME", tmp).env("SHELL", "/bin/sh").env("TERM", "xterm-256color").current_dir(tmp);
     let path = std::env::var("PATH").unwrap();
     command.env("PATH", format!("{}:{path}", tmp.join("bin").display())).env("CLAUDE_CONFIG_DIR", tmp.join("claude"));
     // sem tela gráfica, copiar vai para o terminal de teste, e não para a sua área de transferência
@@ -1012,6 +1016,32 @@ fn fechar_uma_aba_pergunta() {
     assert!(!ask.contains("comando rodando"), "{ask}");
     seen.tty.write_all(ENTER).unwrap();
     assert_eq!(seen.wait_exit(&mut child), Some(0));
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Só a aba do Claude promete a conversa em `continuar`, mesmo que o `comando` das opções seja ele.
+#[test]
+fn fechar_a_aba_de_outro_comando() {
+    let tmp = prepare("fecha-outro", "claude");
+    fs::create_dir(tmp.join("base/api")).unwrap();
+    let dir = tmp.join("base/proj").display().to_string();
+    let (mut tty, mut child) = spawn_with(&tmp, &["--abrir", &dir, "--com", "cat"], true);
+    settle(&mut tty);
+    let mut seen = Seen::new(tty);
+    seen.press(b"", " proj ×   + ");
+    let close = seen.click_on("×");
+    let ask = seen.press(&close, "É a última");
+    assert!(!ask.contains("continuar"), "{ask}");
+    seen.press_until(ESC, "a pergunta sumir", |text| !text.contains("Fechar"));
+
+    let plus = seen.click_on("+ ");
+    seen.press(&plus, "digite para buscar");
+    seen.press(b"api\r", " proj   api ×   + ");
+    let close = seen.click_on("×");
+    let ask = seen.press(&close, "Fechar api?");
+    assert!(ask.contains("continuar"), "{ask}");
+    child.kill().unwrap();
+    child.wait().unwrap();
     fs::remove_dir_all(&tmp).unwrap();
 }
 

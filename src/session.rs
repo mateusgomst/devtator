@@ -453,6 +453,8 @@ struct Room {
     /// Nome da pasta no header. Ex.: `cliente/loja`.
     label: String,
     dir: PathBuf,
+    /// O harness é o Claude? O comando pode não ser o das opções: ver `--com`.
+    claude: bool,
     /// O número da conversa, quando foi o devtator que escolheu.
     talk: Option<String>,
     /// A cor do projeto, das 8 do tema.
@@ -538,7 +540,7 @@ pub fn run(app: &mut App, target: &Target) -> io::Result<u8> {
     let now = Instant::now();
     let long_ago = now.checked_sub(INFO_WAIT).unwrap_or(now);
     let room = match target {
-        Target::Project(dir, cmd) => Room::open(app.label(dir), dir, &usage::watch(cmd, dir, &app.theme), size, &modes)?,
+        Target::Project(dir, cmd) => Room::project(app, dir, cmd, size, &modes)?,
         Target::Manager(scope, talk) => Room::manager(app, scope, talk.as_deref(), size, &modes)?
             .ok_or_else(|| io::Error::other("o gerente desta pasta já está aberto em outro terminal"))?,
     };
@@ -606,13 +608,20 @@ impl Room {
         Ok(Some(Self { branch, panel: Some(panel), panel_open: size.0 >= MIN_SPLIT, split: TALK, ..room }))
     }
 
-    /// Abre o harness com o comando `cmd`, numa janela do tamanho `size`.
+    /// Abre um projeto com o comando que a pessoa escolheu.
+    fn project(app: &App, dir: &Path, cmd: &str, size: (u16, u16), modes: &sys::Modes) -> io::Result<Self> {
+        let room = Self::open(app.label(dir), dir, &usage::watch(cmd, dir, &app.theme), size, modes)?;
+        Ok(Self { claude: talks::is_claude(cmd), ..room })
+    }
+
+    /// Abre o Claude com o comando `cmd`, já pronto, numa janela do tamanho `size`.
     fn open(label: String, dir: &Path, cmd: &str, (cols, rows): (u16, u16), modes: &sys::Modes) -> io::Result<Self> {
         let rows = rows.saturating_sub((rows >= MIN_ROWS) as u16);
         Ok(Self {
             id: 0,
             label,
             dir: dir.to_path_buf(),
+            claude: true,
             talk: None,
             color: projects::color(dir),
             branch: config::git_branch(dir),
@@ -908,8 +917,7 @@ impl Session<'_> {
 
     /// Abre uma sessão numa aba nova, com o comando `cmd`, e vai até ela.
     fn open_tab(&mut self, dir: &Path, cmd: &str) {
-        let cmd = usage::watch(cmd, dir, &self.app.theme);
-        match Room::open(self.app.label(dir), dir, &cmd, self.size, &self.modes) {
+        match Room::project(self.app, dir, cmd, self.size, &self.modes) {
             Ok(room) => {
                 let id = self.add(room);
                 self.go(id);
@@ -931,9 +939,11 @@ impl Session<'_> {
 
     /// O que a pessoa precisa saber antes de fechar a sala `id`.
     fn warnings(&self, id: usize) -> Vec<&'static str> {
-        let busy = rooms(&self.room, &self.others).any(|room| room.id == id && room.shells.as_ref().is_some_and(Shells::busy));
+        let room = rooms(&self.room, &self.others).find(|room| room.id == id);
+        let claude = room.is_some_and(|room| room.claude);
+        let busy = room.is_some_and(|room| room.shells.as_ref().is_some_and(Shells::busy));
         [
-            (talks::can_resume(&self.app.config.harness), "A conversa fica salva em \"continuar\"."),
+            (claude && talks::can_resume(&self.app.config.harness), "A conversa fica salva em \"continuar\"."),
             (busy, "Há um comando rodando no terminal, e ele será encerrado."),
             (self.others.is_empty(), "É a última: o devtator fecha junto."),
         ]

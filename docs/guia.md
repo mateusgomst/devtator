@@ -125,6 +125,16 @@ Tudo muda em `F2` → `options` e é salvo na hora em `~/.config/devtator/config
 - **Outra IA:** escreva o comando dela em `comando`. Se o caminho do programa tiver espaços, ponha entre aspas.
 - **Temas:** são 6. A `luz` automática segue o fundo do seu terminal. O tema `terminal` usa as cores dele, inclusive com fundo transparente. Para criar o seu, copie um de [`themes/`](../themes) para `~/.config/devtator/themes/` e mude as 10 cores.
 
+### Abrir direto
+
+Para um atalho, um script ou outro programa abrir o devtator sem passar pela busca:
+
+```sh
+devtator --abrir ~/projetos/loja --com 'codex --yolo'
+```
+
+Os dois argumentos andam juntos, e o comando segue as mesmas regras do `comando` das opções.
+
 ## Compilar do código
 
 Precisa do [Git](https://git-scm.com) e do [Rust](https://rustup.rs) estável. No Windows, o instalador do Rust oferece também as ferramentas de C++ da Microsoft, que são necessárias.
