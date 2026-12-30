@@ -956,7 +956,7 @@ function lista(){
   const out=adding?'esc cancela':'esc menu';
   const w=Math.min(64,cols-6),x=cen(w),L=found(),dir='/var/www'+(cwd?'/'+cwd:'');
   put(x,2,'devtator',ACC,{w:1});put(x+10,2,dir,MUTED);
-  if(nova&&!adding&&w>=40){put(x+w-22,2,'v0.12.0',ACC);put(x+w-13,2,'f9',ACC,{w:1});put(x+w-10,2,'atualiza',MUTED)}
+  if(nova&&!adding&&w>=40){put(x+w-20,2,'v0.12.0',ACC);put(x+w-11,2,'f9',ACC,{w:1});put(x+w-8,2,'atualiza',MUTED)}
   const s=q.slice(-(w-1));put(x,4,s,ACC,{w:1});if(eye)put(x+s.length,4,'█',ACC);
   if(!q)put(x+1,4,'digite para buscar',MUTED);
   const G=head(),H=nh(),Y0=6+2*G,y=H?Y0+H+3:Y0,max=rows-y-4,all=row-G;
