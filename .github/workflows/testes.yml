@@ -4,7 +4,7 @@ name: testes
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/atualizar]
 
 permissions:
   contents: read
