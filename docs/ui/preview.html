@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>devtator UI v35</title>
+<title>devtator UI v36</title>
 <meta name="claude:search" content="Prévia interativa das telas do devtator, um launcher de terminal para abrir projetos com um assistente de IA. Percorre o caminho todo pelo teclado: primeira vez, busca de pastas, sessão do Claude com abas para várias sessões, o LazyVim no lugar dele, o uso do plano, o git diff e os terminais divididos ao lado, o gerente com a lista das sessões abertas, e o menu com options, help e quit. As opções ocupam a tela inteira, com uma miniatura que muda junto. Os temas trocam na hora, cada um com uma versão escura e uma clara, em grade de caracteres, no espírito do btop.">
 <style>
 /* os ícones que o LazyVim usa: os mesmos códigos da Nerd Font */
@@ -63,6 +63,7 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
   <button id="k-f3">Diff</button>
   <button id="k-hi" aria-pressed="false">Limite apertando</button>
   <button id="k-no" aria-pressed="false">Editor não instalado</button>
+  <button id="k-nova" aria-pressed="false">Versão nova</button>
   <button id="k-f2">Menu</button>
 </div>
 <div id="win"><div id="title"></div><canvas id="t" tabindex="0" role="img" aria-label="Terminal com as telas do devtator: primeira vez, busca, sessão do Claude com editor, diff e terminal, gerente com a lista de sessões, e menu"></canvas></div>
@@ -90,6 +91,7 @@ td:first-child{color:var(--ink);white-space:nowrap;padding-right:24px}
 <tr><td>Foco</td><td>A linha escolhida ganha um fundo e a marca <b>▌</b>, como no diff, no menu do terminal e em options. As outras continuam legíveis. As letras encontradas ficam sublinhadas, na cor de destaque.</td></tr>
 <tr><td>Continuar</td><td>As 5 últimas conversas do Claude, ou as que couberem, com o nome, a pasta e há quanto tempo. <b>Enter</b> ou um clique volta para a mesma conversa. A última já vem escolhida. Ao digitar ou entrar numa pasta, elas somem. As que estão abertas em outra janela não aparecem.</td></tr>
 <tr><td>Gerente</td><td>A linha em cima das conversas abre o gerente da pasta mostrada, com <b>Enter</b>, um clique ou <b>F7</b>. Se ele já está aberto em outro terminal, ela diz onde e traz a conversa para cá. Com um editor aberto lá, uma caixa avisa que texto não salvo se perde, e <b>Enter</b> confirma.</td></tr>
+<tr><td>Versão nova</td><td>Quando há uma, a primeira linha avisa, à direita. <b>F9</b> fecha a tela e roda o instalador no terminal. Sem espaço, o número sai e fica a tecla. Não aparece no <b>+</b> das abas. Veja em <b>Versão nova</b>.</td></tr>
 <tr><td>Mouse</td><td>O clique abre a conversa ou a pasta e a roda move a seleção. Para selecionar texto, use <b>Shift</b>.</td></tr>
 </table>
 
@@ -189,6 +191,7 @@ const cv=document.getElementById('t'), cx=cv.getContext('2d'), win=document.getE
 const say=document.getElementById('say'), title=document.getElementById('title');
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let cols=90, rows=33, cw=8, ch=18, fs=14, g=[], hits=[];
+let nova=false;
 let scene='inicio', menu=null, sel=0, k=0, eye=true, stopped=false;
 // pastas de exemplo: [nome, branch] ou [nome, '', subpastas]
 const TREE=[['blog','main'],['cliente','',[['api','main'],['infra','main'],['loja','main'],['portal','develop']]],['dotfiles','main'],['estudos','',[['ia','main'],['rust','main']]],['landing','develop'],['loja-antiga','main'],['notas',''],['painel','feat/login'],['portfolio','main'],['receitas','main'],['scripts',''],['site-evento','develop'],['testes-carga','main'],['utilitarios',''],['vitrine','main'],['wiki','main']];
@@ -914,7 +917,7 @@ function logo(x,y){
   const big=cols>=74, art=big?LOGO:word('devtator');
   art.forEach((l,r)=>[...l].forEach((c,j)=>{if(c!==' ')put(x+j,y+r,c,big?(c==='█'?FADE[r]:LINE):[ACC,FADE[1],FADE[2]][r])}));
   if(big&&eye){put(x+EYE,y+2,'▄',ACC);put(x+EYE,y+3,'▀',ACC)}
-  put(x+art[0].length-7,y+art.length,'v0.10.0',ACC,{w:1,i:1});
+  put(x+art[0].length-7,y+art.length,'v0.11.0',ACC,{w:1,i:1});
   return y+art.length;
 }
 const logoW=()=>cols>=74?LOGO[0].length:word('devtator')[0].length;
@@ -953,6 +956,7 @@ function lista(){
   const out=adding?'esc cancela':'esc menu';
   const w=Math.min(64,cols-6),x=cen(w),L=found(),dir='/var/www'+(cwd?'/'+cwd:'');
   put(x,2,'devtator',ACC,{w:1});put(x+10,2,dir,MUTED);
+  if(nova&&!adding&&w>=40){put(x+w-22,2,'v0.12.0',ACC);put(x+w-13,2,'f9',ACC,{w:1});put(x+w-10,2,'atualiza',MUTED)}
   const s=q.slice(-(w-1));put(x,4,s,ACC,{w:1});if(eye)put(x+s.length,4,'█',ACC);
   if(!q)put(x+1,4,'digite para buscar',MUTED);
   const G=head(),H=nh(),Y0=6+2*G,y=H?Y0+H+3:Y0,max=rows-y-4,all=row-G;
@@ -1132,11 +1136,11 @@ function keyOpt(n){
   if(n==='ArrowLeft'||n==='ArrowRight'||n==='Enter')turn(n==='ArrowLeft'?-1:1);
 }
 function help(){
-  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado: esquerda ou terminal'],['f7','vai para o gerente de sessões, e volta'],['f8','abre o editor, se ligado em options'],['shift+f3','escolhe a pasta do diff'],['+ e ×','abrem e fecham uma aba, com o mouse'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
-  if(mgr)[[6,'dentro do gerente'],[8,'f3','mostra a lista de sessões ao lado'],[9,'f4','mostra o terminal na pasta dele'],[10,'f5','leva o teclado à lista e ao terminal'],[11,'f7','volta para o projeto'],[13,'shift+f3','mostra as mensagens que ele mandou']].forEach(([i,...r])=>R[i]=r);
-  const y=Math.floor((rows-26)/2);box(x,y,w,25,'help');
+  const w=Math.min(54,cols-2),x=cen(w),R=[['na lista'],['digitar','busca em até 10 níveis de pastas'],['enter','continua a conversa ou abre a pasta'],['→ ←','entra e volta'],['f9','atualiza, quando há versão nova'],['esc','abre este menu'],[],['dentro do claude'],['f2','abre este menu'],['f3','mostra o git diff ao lado'],['f4','mostra o terminal na pasta do projeto'],['f5','troca o teclado: esquerda ou terminal'],['f7','vai para o gerente de sessões, e volta'],['f8','abre o editor, se ligado em options'],['shift+f3','escolhe a pasta do diff'],['+ e ×','abrem e fecham uma aba, com o mouse'],[],['no terminal'],['f6','abre o menu dele, como o botão direito'],['shift+f5','vai para o próximo terminal'],['arrastar','seleciona e copia, no diff também'],[],['shift','com o mouse, seleciona o resto da tela'],['esc','vai para o Claude, como sempre']];
+  if(mgr)[[7,'dentro do gerente'],[9,'f3','mostra a lista de sessões ao lado'],[10,'f4','mostra o terminal na pasta dele'],[11,'f5','leva o teclado à lista e ao terminal'],[12,'f7','volta para o projeto'],[14,'shift+f3','mostra as mensagens que ele mandou']].forEach(([i,...r])=>R[i]=r);
+  const y=Math.floor((rows-27)/2);box(x,y,w,26,'help');
   R.forEach(([a,b],i)=>{if(!a)return;put(x+(b?3:2),y+1+i,a,b?ACC:MUTED,{w:!!b});if(b)put(x+14,y+1+i,b.slice(0,w-16),FG)});
-  put(x+2,y+25,'esc sai',MUTED);
+  put(x+2,y+26,'esc sai',MUTED);
 }
 
 const px=v=>{const r=devicePixelRatio||1;return Math.round(v*r)/r}; // borda no pixel: blocos vizinhos sem emenda
@@ -1217,6 +1221,7 @@ function key(n){
     if(adding&&n==='F7')return;
     if(n==='Escape'){if(!q)return open();q='';row=head()}
     else if(n==='F7'){q='';row=0;return openRow()}
+    else if(n==='F9'){if(nova&&!adding){nova=false;aria();scene='fim';say.textContent='O instalador roda no terminal. Depois, é só abrir de novo com dev. Qualquer tecla recomeça.';return draw()}}
     else if(n==='ArrowDown'||n==='ArrowUp')row=L.length?(row+(n==='ArrowDown'?1:L.length-1))%L.length:0;
     else if(n==='Enter')return openRow();
     else if(n==='ArrowRight'||n==='/'){const e=L[row];if(e&&e.sub){cwd=e.p;q='';row=head()}}
@@ -1267,7 +1272,7 @@ function key(n){
   if(n==='Escape'){stopped=true;say.textContent='Este Esc foi para o Claude. Para o menu, use F2 ou o botão.';draw()}
 }
 function go(s){scene=s;menu=null;k=0;adding=asking=falta=false;if(s==='claude'&&!mgr&&!tabs.length){tabs=[null];cur=0}stopped=false;if(s==='lista'){if(mgr){if(other)flip();else room({...ROOM(),term:false,diff:false,split:.5,focus:'claude',talk:null,proj:'cliente/loja',branch:'main'})}mgr=false;other=null;tabs=[];nv=null;lft=false;q='';cwd=null;row=head()}if(s==='inicio')field=0;say.textContent='';draw()}
-const NAV=['F2','F3','F4','F5','F6','F7','F8','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
+const NAV=['F2','F3','F4','F5','F6','F7','F8','F9','Escape','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter','Backspace'];
 cv.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key==='c'&&scene==='claude'&&!menu&&typing()){e.preventDefault();return key('^C')}
   if(e.ctrlKey&&'hlspbze'.includes(e.key)&&inC()&&focus==='claude'&&seesEd()){e.preventDefault();return key('^'+e.key.toUpperCase())}
@@ -1316,6 +1321,8 @@ function theme(n,l){setTheme(n,l);const R=document.documentElement,V={bg:mixc(BG
 for(const b of document.querySelectorAll('[data-t],[data-l]'))b.addEventListener('click',()=>{theme(b.dataset.t||TM,b.dataset.l?+b.dataset.l:LUZ);draw()});
 for(const s of['inicio','lista','claude'])on('s-'+s,()=>{if(s==='claude'){if(mgr&&other)flip();else if(mgr)go('lista');talk=null;proj='cliente/loja';branch='main'}go(s)});
 on('s-gerente',()=>{if(scene!=='claude'||menu||asking)go('claude');if(!mgr)flip()});
+const aria=()=>document.getElementById('k-nova').setAttribute('aria-pressed',nova);
+on('k-nova',()=>{nova=!nova;aria();if(scene!=='lista'||adding)go('lista');else draw()});
 on('k-f2',()=>{if(scene==='inicio'||scene==='fim')go('lista');key('F2')});
 on('k-f3',()=>{if(scene!=='claude'||menu)go('claude');toggle()});
 on('k-hi',()=>{if(scene!=='claude'||menu)go('claude');hi=!hi;document.getElementById('k-hi').setAttribute('aria-pressed',hi);draw()});

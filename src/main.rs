@@ -24,6 +24,7 @@ mod tabs;
 mod talks;
 mod term;
 mod theme;
+mod update;
 mod usage;
 mod words;
 
@@ -43,6 +44,7 @@ use menu::{Answer, Menu};
 use search::{Search, harness_name};
 use start::Start;
 use theme::Theme;
+use update::Update;
 
 /// Ritmo do cursor que pisca.
 pub const BLINK: Duration = Duration::from_millis(550);
@@ -71,6 +73,8 @@ pub enum Action {
     None,
     Open(Target),
     Menu,
+    /// Sair e instalar a versão nova.
+    Update,
     /// Fim da primeira vez: salva e começa a usar.
     Saved(Config),
 }
@@ -89,6 +93,9 @@ pub struct App {
     screen: Screen,
     /// O menu, quando aberto, fica por cima da tela apagada.
     menu: Option<Menu>,
+    update: Update,
+    /// A pessoa pediu a versão nova.
+    updating: bool,
 }
 
 /// A busca com a config atual, ou a primeira vez se a pasta base não existir.
@@ -107,7 +114,7 @@ impl App {
             Some(_) => screen_for(&config),
             None => Screen::Start(Start::new(&config, true)),
         };
-        Self { config, theme, warnings, screen, menu: None }
+        Self { config, theme, warnings, screen, menu: None, update: Update::default(), updating: false }
     }
 
     /// Grava no config.toml e já aplica.
@@ -151,6 +158,7 @@ impl App {
             match &mut self.screen {
                 Screen::Start(s) => s.draw(buf, t, eye, behind),
                 Screen::Search(s) => {
+                    s.newer = self.update.newer();
                     s.draw(buf, t, &self.config, self.warnings.first().map(String::as_str), eye);
                 }
             }
@@ -237,6 +245,10 @@ impl App {
                 Action::None => {}
                 Action::Open(target) => return Ok(Some(target)),
                 Action::Menu => self.menu = Some(Menu::new()),
+                Action::Update => {
+                    self.updating = true;
+                    return Ok(None);
+                }
                 Action::Saved(cfg) => match (self.save(cfg), &mut self.screen) {
                     (Err(e), Screen::Start(s)) => s.fail(e),
                     _ => self.screen = screen_for(&self.config),
@@ -335,7 +347,10 @@ fn open(app: &mut App, direct: Option<Target>) -> io::Result<ExitCode> {
     send(&app.theme.cursor());
     let chosen = match direct {
         Some(target) => Ok(Some(target)),
-        None => app.run(&mut terminal),
+        None => {
+            app.update = Update::look();
+            app.run(&mut terminal)
+        }
     };
     sys::mute_if_closed();
     sys::wait_release();
@@ -344,6 +359,7 @@ fn open(app: &mut App, direct: Option<Target>) -> io::Result<ExitCode> {
     ratatui::restore();
     match chosen? {
         Some(target) => session::run(app, &target).map(ExitCode::from),
+        None if app.updating => update::install().map(ExitCode::from),
         None => Ok(ExitCode::SUCCESS),
     }
 }

@@ -71,6 +71,8 @@ pub struct Search {
     asking: bool,
     /// O que deu errado com o gerente.
     error: Option<String>,
+    /// A versão nova do devtator, se há uma. Ex.: `v0.12.0`.
+    pub newer: Option<String>,
     /// O que coube no último desenho.
     areas: Areas,
 }
@@ -134,6 +136,7 @@ impl Search {
             called: None,
             asking: false,
             error: None,
+            newer: None,
             areas: Areas { room: usize::MAX, manager: Some(0), x: 0, right: 0, talks: 0, list: 0, rows: 0 },
             cwd: base.clone(),
             base,
@@ -432,6 +435,7 @@ impl Search {
             self.error = None;
         }
         match key.code {
+            KeyCode::F(9) if self.newer.is_some() => return Action::Update,
             KeyCode::F(7) if self.inside => {}
             KeyCode::F(7) => return self.open_manager(),
             KeyCode::Esc if !self.query.is_empty() => {
@@ -501,7 +505,18 @@ impl Search {
         }
 
         let mut head = vec![t.strong(t.accent, letters::NAME)];
-        let room = (w as usize).saturating_sub(letters::NAME.len() + 2);
+        let mut room = (w as usize).saturating_sub(letters::NAME.len() + 2);
+        // a versão nova, à direita. Sem espaço, só a tecla
+        if let Some(newer) = &self.newer {
+            let mut news = Line::from(vec![t.span(t.accent, format!("{newer}  ")), t.strong(t.accent, "f9"), t.span(t.muted, " atualiza")]);
+            if news.width() + 6 > room {
+                news.spans.remove(0);
+            }
+            if news.width() + 6 <= room {
+                room -= news.width() + 2;
+                put(buf, x + w - news.width() as u16, top, news);
+            }
+        }
         head.push(t.span(t.muted, format!("  {}", truncate(&config::display(&self.cwd), room))));
         put(buf, x, top, Line::from(head));
 
@@ -845,7 +860,7 @@ mod tests {
 
     #[test]
     fn por_cima_de_uma_sessao() {
-        let tmp = std::env::temp_dir().join(format!("devtator-dentro-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("devtator-por-cima-{}", std::process::id()));
         std::fs::create_dir_all(tmp.join("p0")).unwrap();
         let cfg = Config { harness: "sh".into(), ..Config::default() };
         let t = crate::theme::for_config(&cfg).0;
@@ -856,6 +871,33 @@ mod tests {
         assert!(!text.contains("gerente") && text.contains("esc cancela"));
         assert!(matches!(s.key(KeyEvent::from(KeyCode::F(7)), &cfg), Action::None) && s.error.is_none());
         assert!(matches!(s.key(KeyEvent::from(KeyCode::Enter), &cfg), Action::Open(Target::Project(dir, _)) if dir == tmp.join("p0")));
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn avisa_da_versao_nova() {
+        let tmp = std::env::temp_dir().join(format!("devtator-nova-{}", std::process::id()));
+        let dir = tmp.join("uma-pasta-de-nome-comprido/e-outra-dentro-dela-tambem-comprida");
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = Config { harness: "sh".into(), ..Config::default() };
+        let t = crate::theme::for_config(&cfg).0;
+        let mut s = Search::new(dir, "sh", false);
+        let head = |s: &mut Search, w, h| {
+            let mut buf = Buffer::empty(ratatui::layout::Rect::new(0, 0, w, h));
+            s.draw(&mut buf, &t, &cfg, None, true);
+            let y = if h >= 16 { 2 } else { 0 };
+            (0..w).map(|x| buf[(x, y)].symbol()).collect::<String>().trim().to_string()
+        };
+        let f9 = |s: &mut Search| s.key(KeyEvent::from(KeyCode::F(9)), &cfg);
+        assert!(!head(&mut s, 80, 30).contains("f9") && matches!(f9(&mut s), Action::None));
+        s.newer = Some("v0.12.0".into());
+        for (w, h) in [(80, 30), (80, 10), (50, 30)] {
+            let line = head(&mut s, w, h);
+            assert!(line.ends_with("…  v0.12.0  f9 atualiza"), "{w}x{h}: {line}");
+        }
+        assert!(head(&mut s, 40, 30).ends_with("…  f9 atualiza"));
+        (1..40).for_each(|w| drop(head(&mut s, w, 5))); // não quebra em nenhum tamanho
+        assert!(matches!(f9(&mut s), Action::Update));
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

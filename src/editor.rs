@@ -76,9 +76,9 @@ pub fn guide(missing: &[&str]) -> String {
 /// O comando que instala o editor e depois deixa um shell. None onde a instalação é à mão.
 #[cfg(unix)]
 pub fn install() -> Option<String> {
-    use crate::sys::{SHELL, quote};
+    use crate::sys::{SHELL, exe, quote};
     // o script vai junto com o programa: os dois são sempre da mesma versão
-    let exe = std::env::current_exe().map_or("devtator".into(), |exe| exe.to_string_lossy().into_owned());
+    let exe = exe().map_or("devtator".into(), |exe| exe.to_string_lossy().into_owned());
     Some(format!("DEVTATOR_BIN={} sh -c {} sh --editor; {SHELL}", quote(&exe), quote(include_str!("../install.sh"))))
 }
 

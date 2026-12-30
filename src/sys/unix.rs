@@ -469,6 +469,24 @@ pub fn executable(path: &Path) -> Option<PathBuf> {
     path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).then(|| path.to_path_buf())
 }
 
+/// O programa deste devtator. Depois de uma atualização, o Linux ainda mostra o arquivo que foi trocado.
+pub fn exe() -> io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    Ok(exe.to_str().map_or(exe.clone(), |text| text.trim_end_matches(" (deleted)").into()))
+}
+
+/// Onde o `install.sh` põe o devtator.
+pub fn install_dirs() -> Vec<PathBuf> {
+    vec!["/usr/bin".into(), crate::config::expand_home("~/.local/bin")]
+}
+
+/// O instalador da última versão. O script é o que foi testado com esta.
+pub fn installer() -> std::process::Command {
+    let mut command = std::process::Command::new("sh");
+    command.args(["-c", include_str!("../../install.sh"), "sh"]);
+    command
+}
+
 /// Cria a pasta, com as de cima, só para você.
 pub fn private_dir(path: &Path) -> io::Result<()> {
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path)

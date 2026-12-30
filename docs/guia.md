@@ -4,7 +4,9 @@
 
 ## Instalar
 
-Os comandos de instalação estão no [README](../README.md#instalar). Rodar de novo atualiza.
+Os comandos de instalação estão no [README](../README.md#instalar).
+
+Ao abrir, o devtator procura no GitHub se há versão nova. Se há, a busca avisa, e `F9` roda o instalador e sai: abra de novo com `dev`. Rodar o comando de instalação também atualiza. Até a 0.10.0 não há aviso, e só o comando atualiza.
 
 ### Linux
 
@@ -63,6 +65,7 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\devtator"
 | Digitar | Filtra as pastas |
 | `Enter` | Abre o projeto ou continua a conversa |
 | `F7` | Abre o gerente da pasta mostrada |
+| `F9` | Atualiza o devtator, quando há versão nova |
 | `→` `←` | Entra na pasta e volta |
 | `Esc` | Limpa a busca ou abre o menu |
 

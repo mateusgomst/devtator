@@ -7,6 +7,7 @@
 #
 # Depois pergunta se você quer o editor (F8). DEVTATOR_COM_EDITOR=1 ou 0 responde sem perguntar.
 # Só o editor, para quem já tem o devtator: ... | sh -s -- --editor
+# O F9 do devtator diz em DEVTATOR_BIN onde ele está, para trocar essa cópia e não criar outra.
 set -eu
 
 url=${DEVTATOR_URL:-https://github.com/mateusgomst/devtator/releases/latest/download}
@@ -343,17 +344,19 @@ main() {
     fi
 
     echo "${bold}Instalando o devtator$off"
-    if [ -f /etc/debian_version ] && has dpkg && { [ -z "$root" ] || has sudo; }; then
+    bin=$HOME/.local/bin
+    if [ "${DEVTATOR_BIN:-}" != "$bin/devtator" ] && [ -f /etc/debian_version ] && has dpkg && { [ -z "$root" ] || has sudo; }; then
         ask_password "Para instalar o pacote, informe a sua senha:"
         step "Baixando o devtator" bar
         download devtator_amd64.deb
         $root dpkg -i "$tmp/devtator_amd64.deb" > "$tmp/dpkg.log" 2>&1 || fail "não consegui instalar o pacote
 $(cat "$tmp/dpkg.log")"
         devtator=/usr/bin/devtator
+    elif [ "${DEVTATOR_BIN:-}" = /usr/bin/devtator ]; then
+        fail "para trocar o devtator de /usr/bin, preciso do sudo e do dpkg"
     else
         step "Baixando o devtator" bar
         download devtator-linux-x86_64.tar.gz
-        bin=$HOME/.local/bin
         mkdir -p "$bin"
         tar -xzf "$tmp/devtator-linux-x86_64.tar.gz" -C "$tmp" devtator
         chmod 755 "$tmp/devtator"

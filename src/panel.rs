@@ -53,9 +53,7 @@ fn line(claude: &str, args: &[String]) -> String {
 }
 
 fn host(cfg: &Config, t: &Theme, scope: &Path) -> io::Result<Host> {
-    let exe = std::env::current_exe()?;
-    // depois de uma atualização, o Linux ainda mostra o arquivo que foi trocado
-    let exe = exe.to_str().map_or(exe.clone(), |text| text.trim_end_matches(" (deleted)").into());
+    let exe = sys::exe()?;
     let mut roots = vec![root(&cfg.harness)];
     for dir in cfg.claude_dirs.iter().map(|dir| config::expand_home(dir)) {
         if !roots.contains(&dir) {

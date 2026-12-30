@@ -1,6 +1,6 @@
 # UI do devtator
 
-Versão: **v35**
+Versão: **v36**
 
 Prévia das telas: `docs/ui/preview.html` (abra no navegador e use o teclado). Artifact: https://claude.ai/artifact/5HcGuTvmQ3E9r9TRgBSGWh (privado; republicar sempre neste link).
 
@@ -11,6 +11,7 @@ Tudo nas cores do tema, sem caixa em volta, com uma coluna de até 68 colunas no
 - **Logo**: DEVTATOR em blocos, da cor de destaque à das linhas, com um cursor piscando dentro do O e a versão embaixo.
 - **Primeira vez**: "meus projetos ficam em" (caminho com sugestão) e "e eu abro com" (`←` `→` troca), com o aviso de que ele pede permissão antes de agir. `START` grava e abre a busca. Volta a aparecer se a pasta base não existir mais.
 - **Busca**: em cima, o nome e a pasta atual. Embaixo, o campo numa linha normal, as últimas conversas e a lista de pastas. A selecionada ganha um fundo e a marca `▌`, como em qualquer lista do devtator, e as outras continuam legíveis. Letras encontradas ficam sublinhadas, na cor de destaque.
+- **Versão nova**: quando há uma, à direita da primeira linha da busca, `v0.12.0  f9 atualiza`. O caminho encurta para ela caber, e sem espaço fica só `f9 atualiza`. `F9` fecha a tela e roda o instalador no terminal. Não aparece no `+` das abas.
 - **Gerente, na busca**: uma linha embaixo do campo, com o que ele faz e a tecla `f7` à direita. Se ele já está aberto em outro terminal, ela diz onde. Some ao buscar e sem o Claude instalado. Em terminal baixo, se não cabem os dois, ficam as conversas. Com ela escondida, o primeiro `F7` avisa que ele está em outro terminal, e só o segundo traz. Com um editor aberto lá, a caixa **Aviso do gerente** pergunta antes.
 - **Continuar**: em cima das pastas, as 5 últimas conversas do Claude, com o nome, a pasta e há quanto tempo. A última já vem escolhida. Em terminal baixo ficam as que couberem, até 3. Somem ao buscar, dentro de uma pasta e em terminal com menos de 20 linhas. Com menos de 66 colunas, a pasta sai da linha.
 - **Header**: a primeira linha dentro do harness. À esquerda, o botão `editor F8`, as abas e a branch. À direita, os botões `gerente F7`, `terminal F4`, `diff F3` e `menu F2`; só o que está à vista acende, na cor de destaque. O do gerente vira `? gerente` quando ele espera você. Some em terminal com menos de 8 linhas. Com menos de 76 colunas, os botões ficam sem a tecla. Com menos de 60, o do editor some, e com menos de 50, o do gerente. O do editor só existe com ele ligado em options.
@@ -86,6 +87,7 @@ Um tema define 10 cores por versão: `bg`, `fg`, `accent`, `red`, `green`, `yell
 
 | Versão | Mudança |
 |---|---|
+| v36 | A busca avisa quando há versão nova, e `F9` atualiza. A ajuda do menu ganha a tecla |
 | v35 | Opção `editor`, na seção harness. Desligada, o botão some e o `F8` é do harness. Se falta algo para abrir, a caixa diz o quê, e `Enter` instala num terminal ao lado. No LazyVim do devtator, o arquivo abre pronto para escrever, com as teclas do VS Code |
 | v34 | Trazer o gerente de outro terminal avisa quando há um editor aberto lá. Na busca, a caixa pergunta antes. `quit` com várias sessões e um editor aberto avisa das duas coisas |
 | v33 | Editor no lugar do harness (`F8`), um por aba, com o botão no canto superior esquerdo, as cores do tema e as pastas à vista. `quit` e o `×` avisam se ele estiver aberto. Os avisos que não são do gerente ganham o título `aviso` |

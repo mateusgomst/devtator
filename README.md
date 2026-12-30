@@ -57,7 +57,7 @@ curl -fsSL https://raw.githubusercontent.com/mateusgomst/devtator/main/install.s
 irm https://raw.githubusercontent.com/mateusgomst/devtator/main/install.ps1 | iex
 ```
 
-No Linux, ele pergunta se você quer também o [editor de texto](#editor-de-texto). Abra com `dev`. Para atualizar, rode o mesmo comando. O pacote `.deb`, como desinstalar e os problemas comuns estão no [guia](docs/guia.md#instalar).
+No Linux, ele pergunta se você quer também o [editor de texto](#editor-de-texto). Abra com `dev`. Quando sai uma versão nova, a busca avisa e `F9` atualiza. O pacote `.deb`, como desinstalar e os problemas comuns estão no [guia](docs/guia.md#instalar).
 
 ## Primeiros passos
 

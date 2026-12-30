@@ -35,6 +35,7 @@ Referências: VS Code, Claude Code, Orca e Plannotator.
 18. **Abrir direto**: outro programa escolhe a pasta e o comando, e a busca não aparece. Ver `specs/18-abrir-direto.md`.
 19. **Editor** (atual): o Neovim, com o LazyVim de quem usa, no lugar do harness. Ver `specs/19-editor.md`.
 20. **Instalar o editor** (atual): o `install.sh` pergunta e deixa o `F8` pronto, e o devtator ajuda quem ligar depois. Ver `specs/20-instalar-editor.md`.
+21. **Atualizar** (atual): a busca avisa da versão nova, e uma tecla instala. Ver `specs/21-atualizar.md`.
 
 ## Depois (ideias, sem compromisso)
 

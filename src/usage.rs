@@ -34,7 +34,7 @@ const MARGIN: usize = 4;
 /// cores.
 pub fn watch(cmd: &str, dir: &Path, t: &Theme) -> String {
     let taken = ["--settings", "-p", "--print"];
-    let exe = std::env::current_exe().ok().and_then(|p| p.into_os_string().into_string().ok());
+    let exe = sys::exe().ok().and_then(|p| p.into_os_string().into_string().ok());
     match exe {
         Some(exe) if talks::is_claude(cmd) && !talks::has_arg(cmd, &taken) => {
             let own = Own::read(&talks::root(), dir);

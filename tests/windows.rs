@@ -12,7 +12,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use conpty::{Launch, Program};
@@ -42,6 +42,11 @@ struct Dev {
 impl Dev {
     /// `shell` é o do F4. Abre na busca, com a pasta `proj` à vista.
     fn open(name: &str, harness: &str, shell: &str) -> Self {
+        Self::open_from(name, harness, shell, |_| (env!("CARGO_BIN_EXE_devtator").into(), Vec::new()))
+    }
+
+    /// `setup` recebe a pasta do teste e diz qual programa abrir, com mais o quê no ambiente.
+    fn open_from(name: &str, harness: &str, shell: &str, setup: impl FnOnce(&Path) -> (PathBuf, Vec<(&'static str, OsString)>)) -> Self {
         // o Claude Code liga isto para os programas dele, e esconderia o erro de `nada_do_projeto_roda`
         // SAFETY: no Windows mudar uma variável é seguro com outras threads.
         unsafe { std::env::remove_var("NoDefaultCurrentDirectoryInExePath") };
@@ -55,15 +60,17 @@ impl Dev {
         let mut path = OsString::from(tmp.join("bin"));
         path.push(";");
         path.push(std::env::var_os("PATH").unwrap());
-        let env: [(&str, &OsStr); 4] = [
+        let (exe, more) = setup(&tmp);
+        let mut env: Vec<(&str, &OsStr)> = vec![
             ("XDG_CONFIG_HOME", tmp.as_os_str()),
             ("SHELL", shell.as_ref()),
             ("PATH", &path),
             // copiar vai para o terminal de teste, e não para a sua área de transferência
             ("SSH_CONNECTION", "teste".as_ref()),
         ];
+        env.extend(more.iter().map(|(name, value)| (*name, value.as_os_str())));
         let launch =
-            Launch { program: Some(env!("CARGO_BIN_EXE_devtator").as_ref()), line: "devtator".as_ref(), dir: &tmp, env: &env };
+            Launch { program: Some(exe.as_ref()), line: "devtator".as_ref(), dir: &tmp, env: &env };
         let term = Program::open(&launch, 140, 40).unwrap();
         let mut dev = Self { term, screen: vt100::Parser::default(), out: Vec::new(), tmp };
         dev.screen.screen_mut().set_size(size(40), size(140));
@@ -506,4 +513,71 @@ fn o_primeiro_clique_vale() {
     dev.press(&format!("\x1b[<0;{col};{line}m"));
     assert!(dev.processes(0), "o primeiro clique não valeu:\n{}", dev.text());
     dev.close("clique");
+}
+
+/// O F9 baixa e troca o devtator aberto. O instalador muda o PATH do usuário, então só o CI roda:
+/// `cargo test --test windows -- --ignored`.
+#[test]
+#[ignore = "muda o PATH do usuário"]
+fn f9_atualiza() {
+    let mut installed = PathBuf::new();
+    let mut dev = Dev::open_from("atualiza", "cmd /k", "cmd", |tmp| {
+        let (bin, pack) = (tmp.join(r"Programs\devtator"), tmp.join("pacote"));
+        installed = bin.join("devtator.exe");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(&pack).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_devtator"), &installed).unwrap();
+        // a "versão nova" é este mesmo programa com um byte a mais no fim
+        let mut new = fs::read(&installed).unwrap();
+        new.push(0);
+        fs::write(pack.join("devtator.exe"), new).unwrap();
+        let script = "$ErrorActionPreference = 'Stop'; $zip = 'devtator-windows-x86_64.zip'; Compress-Archive devtator.exe $zip; \
+                      \"$((Get-FileHash $zip).Hash.ToLower())  $zip\" | Set-Content SHA256SUMS";
+        let done = std::process::Command::new("powershell").args(["-NoProfile", "-Command", script]).current_dir(&pack).status();
+        assert!(done.unwrap().success());
+        let url = OsString::from(serve(pack));
+        (installed.clone(), vec![("LOCALAPPDATA", tmp.into()), ("DEVTATOR_GITHUB", url.clone()), ("DEVTATOR_URL", url)])
+    });
+    let before = fs::metadata(&installed).unwrap().len();
+    dev.until("o aviso", |text| text.contains("v99.0.0  f9 atualiza"));
+    dev.term.write_all(b"\x1b[20~").unwrap();
+    let start = Instant::now();
+    while dev.term.exit_status().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(60), "o instalador não terminou:\n{}", dev.text());
+        dev.drain();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    dev.settle();
+    assert!(dev.text().contains("Pronto. Abra com"), "{}", dev.text());
+    assert_eq!(fs::metadata(&installed).unwrap().len(), before + 1, "não trocou o programa");
+    dev.close("atualiza");
+}
+
+/// O GitHub de mentira: a última versão é a v99.0.0, e o resto são os arquivos da pasta.
+fn serve(dir: PathBuf) -> String {
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut client in server.incoming().flatten() {
+            let (mut asked, mut buf) = (Vec::new(), [0; 4096]);
+            while !asked.windows(4).any(|w| w == b"\r\n\r\n") {
+                match client.read(&mut buf) {
+                    Ok(n @ 1..) => asked.extend(&buf[..n]),
+                    _ => break,
+                }
+            }
+            let asked = String::from_utf8_lossy(&asked).into_owned();
+            let path = asked.split(' ').nth(1).unwrap_or_default();
+            let (head, body) = match path.ends_with("/releases/latest") {
+                true => ("302 Found\r\nLocation: /releases/tag/v99.0.0".to_string(), Vec::new()),
+                false => match fs::read(dir.join(path.trim_start_matches('/'))) {
+                    Ok(body) => ("200 OK".to_string(), body),
+                    Err(_) => ("404 Not Found".to_string(), Vec::new()),
+                },
+            };
+            let _ = write!(client, "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let _ = client.write_all(&body);
+        }
+    });
+    url
 }

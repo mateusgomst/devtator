@@ -12,6 +12,7 @@ Qualquer pessoa instala a última versão com uma linha, e publicar uma versão 
 - No fim, pergunta se a pessoa quer o editor. Ver `20-instalar-editor.md`.
 - O `.deb` também tem um link fixo: `releases/latest/download/devtator_amd64.deb`. Por isso os nomes dos arquivos não levam a versão.
 - O binário é estático (musl), então não depende da glibc de quem instala.
+- Quem já instalou recebe o aviso da versão nova na busca, e `F9` roda o instalador. Ver `21-atualizar.md`.
 - No Windows é o `install.ps1`. Ver `13-windows.md`.
 
 ## Publicar uma versão

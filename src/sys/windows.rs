@@ -704,6 +704,25 @@ pub fn executable(path: &Path) -> Option<PathBuf> {
     KINDS.iter().map(|kind| PathBuf::from(format!("{}.{kind}", path.display()))).find(|path| exists(path))
 }
 
+/// O programa deste devtator.
+pub fn exe() -> io::Result<PathBuf> {
+    std::env::current_exe()
+}
+
+/// Onde o `install.ps1` põe o devtator.
+pub fn install_dirs() -> Vec<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(r"Programs\devtator")).into_iter().collect()
+}
+
+/// O instalador da última versão. O script é o que foi testado com esta. Vai numa variável: na linha de comando,
+/// as aspas dele não passariam inteiras.
+pub fn installer() -> std::process::Command {
+    let mut command = std::process::Command::new("powershell");
+    command.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Invoke-Expression $env:DEVTATOR_SCRIPT"]);
+    command.env("DEVTATOR_SCRIPT", include_str!("../../install.ps1"));
+    command
+}
+
 /// Cria a pasta, com as de cima. O que está na pasta do usuário já é só dele.
 pub fn private_dir(path: &Path) -> io::Result<()> {
     std::fs::create_dir_all(path)

@@ -247,6 +247,7 @@ impl Menu {
             ("digitar", "busca em até 10 níveis de pastas"),
             ("enter", "continua a conversa ou abre a pasta"),
             ("→ ←", "entra e volta"),
+            ("f9", "atualiza, quando há versão nova"),
             ("esc", "limpa a busca, ou abre este menu"),
             ("", ""),
             ("", inside),

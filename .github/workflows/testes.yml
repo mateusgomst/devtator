@@ -102,3 +102,6 @@ jobs:
           Stop-Process $server.Id
           Write-Host 'instalador conferido'
           exit 0
+
+      - name: O F9 atualiza o devtator aberto
+        run: cargo test --release --locked --test windows -- --ignored f9_atualiza
